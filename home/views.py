@@ -171,11 +171,36 @@ def resend(request):
     return redirect("/verify-otp/")
 
 
+def timetable_status_api(request):
+    """
+    Check whether the currently authenticated user already has a timetable in MongoDB.
+    GET: Returns {"exists": true|false} using request.user.id from PostgreSQL.
+    """
+    if request.method != "GET":
+        return JsonResponse({
+            "status": "error",
+            "message": f"Method '{request.method}' not allowed."
+        }, status=405)
+
+    if not request.user.is_authenticated:
+        return JsonResponse({
+            "status": "error",
+            "message": "Authentication required. Please log in."
+        }, status=401)
+
+    from .services.timetable_service import check_user_timetable_exists
+    res = check_user_timetable_exists(request.user.id)
+    if res.get("status") == "success":
+        return JsonResponse({"exists": res["exists"]}, status=200)
+    return JsonResponse(res, status=503)
+
+
 def timetable_api(request):
     """
     Weekly Academic Timetable API endpoint for MongoDB persistence.
     GET: Retrieve current user's timetable document.
-    POST / PUT: Upsert current user's timetable document.
+    POST: Create a new timetable (rejects with 409 Conflict if one already exists).
+    PUT: Update existing user's timetable document (preserving _id).
     """
     if not request.user.is_authenticated:
         return JsonResponse({
@@ -210,8 +235,15 @@ def timetable_api(request):
                 "message": err_msg
             }, status=400)
 
-        res = save_user_timetable(user.id, user_name, cleaned_data)
-        return JsonResponse(res)
+        mode = "create" if request.method == "POST" else "update"
+        res = save_user_timetable(user.id, user_name, cleaned_data, mode=mode)
+        if res.get("status") == "success" and res.get("acknowledged") is True:
+            return JsonResponse(res, status=200)
+        if res.get("code") == "ALREADY_EXISTS":
+            return JsonResponse(res, status=409)
+        if res.get("code") == "NOT_FOUND":
+            return JsonResponse(res, status=404)
+        return JsonResponse(res, status=503)
 
     return JsonResponse({
         "status": "error",

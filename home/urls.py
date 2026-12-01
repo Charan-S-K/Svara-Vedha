@@ -15,6 +15,11 @@ path(
     name="verify_password_otp"
 ),
 path(
+    "api/timetable/status/",
+    views.timetable_status_api,
+    name="timetable_status_api"
+),
+path(
     "api/timetable/",
     views.timetable_api,
     name="timetable_api"

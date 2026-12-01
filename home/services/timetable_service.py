@@ -31,6 +31,14 @@ logger = logging.getLogger(__name__)
 VALID_DAYS = ["mon", "tues", "wed", "thurs", "fri", "sat"]
 MIN_PERIOD = 1
 MAX_PERIOD = 7
+_TIMETABLE_INDEX_ENSURED = False
+
+
+def _get_timetable_db_and_collection() -> Tuple[str, str]:
+    """Resolve MongoDB database and collection names from environment variables."""
+    db_name = os.getenv("DATABASE") or getattr(settings, "TIMETABLE_DATABASE", None) or "time_table"
+    col_name = os.getenv("COLLECTION") or getattr(settings, "TIMETABLE_COLLECTION", None) or "table"
+    return db_name, col_name
 
 
 def _get_local_db_path() -> str:
@@ -160,6 +168,36 @@ def validate_timetable_payload(data: Any) -> Tuple[bool, Optional[str], Optional
     return True, None, cleaned
 
 
+def check_user_timetable_exists(user_id: int) -> Dict[str, Any]:
+    """
+    Check whether a timetable document exists in MongoDB for the given user_id.
+    Never assumes 'exists=False' when MongoDB is unreachable.
+    """
+    int_user_id = int(user_id)
+    try:
+        from accounts.services.mongo_connection import get_mongo_client, MongoConnectionError
+        client = get_mongo_client(timeout_ms=15000)
+        db_name, col_name = _get_timetable_db_and_collection()
+        col = client[db_name][col_name]
+        doc = col.find_one({"user_id": int_user_id}, {"_id": 1})
+        return {
+            "status": "success",
+            "exists": doc is not None,
+        }
+    except MongoConnectionError as e:
+        logger.error("MongoDB connection error during status check for user %s: %s", int_user_id, e)
+        return {
+            "status": "error",
+            "message": f"Database connection failed: {str(e)}",
+        }
+    except Exception as e:
+        logger.exception("MongoDB status check for user %s failed (%s): %s", int_user_id, type(e).__name__, e)
+        return {
+            "status": "error",
+            "message": f"Failed to check timetable status ({type(e).__name__}).",
+        }
+
+
 def get_user_timetable(user_id: int, user_name: str = "") -> Dict[str, Any]:
     """
     Fetch the timetable document for the given user_id from MongoDB 'time_table.table'.
@@ -172,9 +210,10 @@ def get_user_timetable(user_id: int, user_name: str = "") -> Dict[str, Any]:
     try:
         from accounts.services.mongo_connection import get_mongo_client
         mongo_attempted = True
-        client = get_mongo_client(timeout_ms=2500)
-        db = client["time_table"]
-        col = db["table"]
+        client = get_mongo_client(timeout_ms=15000)
+        db_name, col_name = _get_timetable_db_and_collection()
+        db = client[db_name]
+        col = db[col_name]
 
         doc = col.find_one({"user_id": int_user_id})
         if doc:
@@ -185,11 +224,26 @@ def get_user_timetable(user_id: int, user_name: str = "") -> Dict[str, Any]:
                 "source": "mongodb",
                 "data": formatted,
             }
+        # MongoDB succeeded and confirmed no document exists for this user
+        return {
+            "status": "success",
+            "source": "default",
+            "data": {
+                "user_id": int_user_id,
+                "name": user_name,
+                "mon": [],
+                "tues": [],
+                "wed": [],
+                "thurs": [],
+                "fri": [],
+                "sat": [],
+            },
+        }
     except Exception as e:
         mongo_error_msg = str(e)
         logger.warning("MongoDB read for user %s failed: %s", int_user_id, e)
 
-    # Check local cache
+    # Check local cache ONLY when MongoDB is unreachable
     cached = _get_local_cache(int_user_id)
     if cached:
         formatted = _format_doc(cached)
@@ -224,13 +278,16 @@ def save_user_timetable(
     user_id: int,
     user_name: str,
     timetable_data: Dict[str, List[int]],
+    mode: str = "upsert",
 ) -> Dict[str, Any]:
     """
-    Update or create the user's timetable document in MongoDB 'time_table.table'.
-    Always maintains ascending order, no duplicates, and mirrors to local cache.
+    Create or update the user's timetable document in MongoDB.
+    mode='create': rejects if a document already exists for user_id (ALREADY_EXISTS -> HTTP 409).
+    mode='update': updates existing document for user_id without creating a duplicate, preserving _id.
+    mode='upsert': creates or updates (for backward-compatible internal callers).
     """
+    global _TIMETABLE_INDEX_ENSURED
     int_user_id = int(user_id)
-    now_utc = datetime.now(timezone.utc)
 
     doc_payload = {
         "user_id": int_user_id,
@@ -241,47 +298,109 @@ def save_user_timetable(
         "thurs": sorted(list(set(timetable_data.get("thurs", [])))),
         "fri": sorted(list(set(timetable_data.get("fri", [])))),
         "sat": sorted(list(set(timetable_data.get("sat", [])))),
-        "updated_at": now_utc,
     }
-
-    # Always persist locally for offline guarantee
-    _save_local_cache(int_user_id, doc_payload)
 
     # Attempt MongoDB persistence
     try:
-        from accounts.services.mongo_connection import get_mongo_client
-        client = get_mongo_client(timeout_ms=3000)
-        db = client["time_table"]
-        col = db["table"]
+        from accounts.services.mongo_connection import get_mongo_client, MongoConnectionError
+        client = get_mongo_client(timeout_ms=15000)
+        db_name, col_name = _get_timetable_db_and_collection()
+        db = client[db_name]
+        col = db[col_name]
 
-        # Ensure index on user_id
-        col.create_index("user_id", unique=True, background=True)
+        # Ensure partial unique index on numeric user_id once per process (ignores legacy user_id: null docs)
+        if not _TIMETABLE_INDEX_ENSURED:
+            try:
+                col.create_index(
+                    "user_id",
+                    unique=True,
+                    partialFilterExpression={"user_id": {"$type": "number"}},
+                    background=True,
+                )
+            except Exception as idx_err:
+                logger.warning("Could not ensure user_id index on %s.%s: %s", db_name, col_name, idx_err)
+            _TIMETABLE_INDEX_ENSURED = True
 
-        res = col.update_one(
-            {"user_id": int_user_id},
-            {"$set": doc_payload},
-            upsert=True,
-        )
+        if mode == "create":
+            existing = col.find_one({"user_id": int_user_id}, {"_id": 1})
+            if existing is not None:
+                return {
+                    "status": "error",
+                    "code": "ALREADY_EXISTS",
+                    "source": "mongodb",
+                    "acknowledged": False,
+                    "message": "A timetable already exists for your account. Please use Edit Time Table.",
+                }
+            res = col.update_one(
+                {"user_id": int_user_id},
+                {"$set": doc_payload},
+                upsert=True,
+            )
+        elif mode == "update":
+            res = col.update_one(
+                {"user_id": int_user_id},
+                {"$set": doc_payload},
+                upsert=False,
+            )
+            if getattr(res, "matched_count", 0) == 0:
+                return {
+                    "status": "error",
+                    "code": "NOT_FOUND",
+                    "source": "mongodb",
+                    "acknowledged": False,
+                    "message": "No existing timetable found for your account. Please use Add Time Table.",
+                }
+        else:
+            res = col.update_one(
+                {"user_id": int_user_id},
+                {"$set": doc_payload},
+                upsert=True,
+            )
 
-        # Retrieve saved document
-        updated_doc = col.find_one({"user_id": int_user_id}) or doc_payload
+        if not getattr(res, "acknowledged", False):
+            raise RuntimeError("MongoDB write operation was not acknowledged by the server.")
+
+        # Always persist locally only after MongoDB acknowledges
+        _save_local_cache(int_user_id, doc_payload)
+
+        # Retrieve saved document to confirm persistence (non-fatal if readback times out)
+        try:
+            updated_doc = col.find_one({"user_id": int_user_id}) or doc_payload
+        except Exception as read_err:
+            logger.warning("Post-save readback for user %s failed after acknowledged write: %s", int_user_id, read_err)
+            updated_doc = doc_payload
+
+        if res.upserted_id is not None:
+            msg = "Timetable created successfully in MongoDB."
+        elif res.matched_count == 1 and res.modified_count == 0:
+            msg = "Timetable verified in MongoDB (no changes needed)."
+        else:
+            msg = "Timetable updated successfully in MongoDB."
 
         return {
             "status": "success",
             "source": "mongodb",
+            "acknowledged": True,
             "matched_count": res.matched_count,
             "modified_count": res.modified_count,
             "upserted_id": str(res.upserted_id) if res.upserted_id else None,
             "data": _format_doc(updated_doc),
-            "message": "Timetable updated successfully in MongoDB.",
+            "message": msg,
         }
 
-    except Exception as e:
-        logger.warning("MongoDB update for user %s failed: %s", int_user_id, e)
+    except MongoConnectionError as e:
+        logger.error("MongoDB connection error during timetable save for user %s: %s", int_user_id, e)
         return {
-            "status": "success",
-            "source": "local_cache",
-            "warning": f"Saved to local vault. MongoDB Atlas connection rejected/pending IP whitelist: {str(e)}",
-            "data": _format_doc(doc_payload),
-            "message": "Timetable saved successfully.",
+            "status": "error",
+            "source": "mongodb",
+            "acknowledged": False,
+            "message": f"Database connection failed: {str(e)}",
+        }
+    except Exception as e:
+        logger.exception("MongoDB update for user %s failed (%s): %s", int_user_id, type(e).__name__, e)
+        return {
+            "status": "error",
+            "source": "mongodb",
+            "acknowledged": False,
+            "message": f"Failed to save timetable to MongoDB ({type(e).__name__}). Please verify database connectivity and try again.",
         }

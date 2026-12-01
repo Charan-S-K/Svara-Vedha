@@ -30,7 +30,8 @@ class MongoConnectionError(Exception):
 def get_mongo_uri() -> Optional[str]:
     """Retrieve the MongoDB connection URI from environment or Django settings."""
     return (
-        os.getenv("MONGODB_URI")
+        os.getenv("MANGODB_URI")
+        or os.getenv("MONGODB_URI")
         or getattr(settings, "MONGODB_URI", None)
         or os.getenv("MONGO_URI")
     )
@@ -111,7 +112,7 @@ def get_mongo_client(
     uri = get_mongo_uri()
     if not uri:
         raise MongoConnectionError(
-            "MONGODB_URI is not configured. Please set MONGODB_URI in your environment or .env file."
+            "MANGODB_URI / MONGODB_URI is not configured. Please set it in your environment or .env file."
         )
 
     client_kwargs = {

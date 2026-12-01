@@ -1,0 +1,198 @@
+================================================================================
+BUG REPORT: Timetable Data Not Saving to MongoDB & False Success Reporting
+================================================================================
+
+1. BUG TITLE
+------------
+Timetable Save Returns False Success ("Timetable saved successfully.") When MongoDB Atlas Persistence Fails
+
+2. REPORTED SYMPTOMS
+--------------------
+1. User opens "Add Time Table" and sees the blank weekly timetable grid.
+2. User clicks period cells; green tick marks appear on selected cells.
+3. User clicks the "Done" button.
+4. The UI closes the modal and displays a success toast: "Timetable saved successfully."
+5. No document is inserted or updated in the MongoDB Atlas `time_table.table` collection.
+
+3. COMPLETE FRONTEND-TO-BACKEND EXECUTION FLOW
+----------------------------------------------
+1. Frontend Done Button (`#btnTimetableDone` in `frontend/templates/dashboard/profile.html` line 1425)
+   -> calls `handleTimetableDone()` (lines 1973-2045).
+2. `handleTimetableDone()` reads `getSelectedSlots()` (`Set` of `<DAY>_<PERIOD>` keys),
+   builds `payload = {mon, tues, wed, thurs, fri, sat}` with integer periods, and sorts
+   each array in ascending order (lines 1990-2017).
+3. Frontend sends `await fetch('/dashboard/api/timetable/', { method: 'POST', headers: {'Content-Type': 'application/json', 'X-CSRFToken': csrfToken}, body: JSON.stringify(payload) })` (lines 2021-2028).
+4. Django URL routing (`home/urls.py` lines 17-21) routes `/dashboard/api/timetable/` to `home.views.timetable_api`.
+5. `timetable_api()` (`home/views.py` lines 174-219) verifies `request.user.is_authenticated`,
+   reads `user.id` and `user_name` from PostgreSQL (`django.contrib.auth.models.User`),
+   validates the payload via `validate_timetable_payload(body)`, and calls
+   `save_user_timetable(user.id, user_name, cleaned_data)`.
+6. `save_user_timetable()` (`home/services/timetable_service.py` lines 229-294) writes to
+   `local_timetable.sqlite3` (`_save_local_cache`), then attempts MongoDB connection via
+   `get_mongo_client()` (`accounts/services/mongo_connection.py` lines 66-169) and
+   `col.update_one({"user_id": int_user_id}, {"$set": doc_payload}, upsert=True)` (lines 267-271).
+7. When MongoDB Atlas rejects the connection, `save_user_timetable()` catches the exception
+   (lines 286-294) and STILL returns `{"status": "success", "source": "local_cache", "message": "Timetable saved successfully."}`.
+8. `timetable_api()` returns HTTP 200 OK with that JSON (`home/views.py` line 213).
+9. `handleTimetableDone()` checks `if (resp.ok && res.status === 'success')` (line 2031),
+   closes the modal, and shows `"Timetable saved successfully."` despite MongoDB failing.
+
+4. EXACT FILE AND FUNCTION WHERE THE PROBLEM OCCURS
+---------------------------------------------------
+- Primary Backend Bug:
+  File: `home/services/timetable_service.py`
+  Function: `save_user_timetable()` (lines 286-294, and missing `res.acknowledged` check at lines 267-275)
+- Secondary Backend API Status Bug:
+  File: `home/views.py`
+  Function: `timetable_api()` (lines 212-213) — always returns HTTP 200 even if `res["status"] == "error"`.
+- Frontend Confirmation Check:
+  File: `frontend/templates/dashboard/profile.html`
+  Function: `handleTimetableDone()` (lines 2030-2036) — accepts `res.status === 'success'` without verifying `res.source === 'mongodb'` / `res.acknowledged === true`, and `showToast()` does not visually distinguish errors from success.
+
+5. RELEVANT LINE NUMBERS
+------------------------
+- `home/services/timetable_service.py`:
+  - Lines 254-255: `_save_local_cache(int_user_id, doc_payload)` runs before MongoDB write.
+  - Lines 257-275: `col.update_one(..., upsert=True)` without checking `res.acknowledged`.
+  - Lines 286-294: `except Exception as e:` swallows MongoDB failure and returns `"status": "success"` and `"message": "Timetable saved successfully."`.
+- `home/views.py`:
+  - Lines 212-213: `return JsonResponse(res)` returns HTTP 200 regardless of failure.
+- `frontend/templates/dashboard/profile.html`:
+  - Lines 2030-2036: `if (resp.ok && res.status === 'success')` triggers `closeTimeTableModal()` and `showToast(...)`.
+
+6. ACTUAL ROOT CAUSE
+--------------------
+Two combined causes:
+(a) Live MongoDB Atlas Connectivity Failure (Blocked at Network/TLS Layer):
+    When connecting to the MongoDB Atlas cluster (`ac-6ukrrbh-shard-00-00..02.mmxxulo.mongodb.net:27017`),
+    PyMongo fails with:
+    `MongoConnectionError: MongoDB Atlas TLS connection rejected (TLSV1_ALERT_INTERNAL_ERROR). Your IP address is not whitelisted in MongoDB Atlas Network Access.`
+(b) Exception Swallowing & False Success Response in `save_user_timetable()`:
+    Because `save_user_timetable()` catches the `MongoConnectionError` and returns
+    `"status": "success"` with `"message": "Timetable saved successfully."` (and HTTP 200),
+    the frontend treats the failed MongoDB write as a confirmed save.
+
+7. TECHNICAL EXPLANATION OF WHY THE DATA IS NOT BEING SAVED
+-----------------------------------------------------------
+1. `col.update_one(...)` never executes against MongoDB Atlas because `get_mongo_client()`
+   fails during `client.admin.command("ping")` with `ServerSelectionTimeoutError` caused by
+   `[SSL: TLSV1_ALERT_INTERNAL_ERROR] tlsv1 alert internal error` (current machine IP is
+   not whitelisted in MongoDB Atlas Network Access).
+2. Instead of propagating an error response to Django and the frontend, `save_user_timetable()`
+   only saves to `local_timetable.sqlite3` and returns `"status": "success"`, so the user
+   believes the data was saved to MongoDB Atlas when it was only cached locally.
+
+8. WHY THE APPLICATION DISPLAYS A FALSE SUCCESS MESSAGE
+-------------------------------------------------------
+- `home/services/timetable_service.py` line 289 sets `"status": "success"` and line 293 sets
+  `"message": "Timetable saved successfully."` inside the `except Exception as e:` block.
+- `home/views.py` line 213 returns HTTP 200 OK.
+- `frontend/templates/dashboard/profile.html` line 2031 checks `if (resp.ok && res.status === 'success')`
+  and displays the success toast.
+
+9. MONGODB CONNECTION STATUS
+----------------------------
+- Environment variables inspected:
+  - `MANGODB_URI`: NOT SET (falls back to `MONGODB_URI`, which IS SET in `.env`)
+  - `DATABASE`: SET (`time_table`)
+  - `COLLECTION`: SET (`table`)
+- Live connection test result (2026-12-01):
+  FAILED with `MongoConnectionError`:
+  `SSL handshake failed: ac-6ukrrbh-shard-00-00.mmxxulo.mongodb.net:27017: [SSL: TLSV1_ALERT_INTERNAL_ERROR] tlsv1 alert internal error`
+  -> Verification against live MongoDB Atlas is currently BLOCKED until the machine's IP
+     address is whitelisted in MongoDB Atlas Network Access.
+
+10. DATABASE AND COLLECTION SELECTION STATUS
+--------------------------------------------
+- `_get_timetable_db_and_collection()` resolves:
+  - Database: `time_table` (from `DATABASE`)
+  - Collection: `table` (from `COLLECTION`)
+- Document schema in `doc_payload` matches required structure:
+  `{"user_id": int, "name": str, "mon": [...], "tues": [...], "wed": [...], "thurs": [...], "fri": [...], "sat": [...]}`.
+
+11. INSERT/UPDATE OPERATION STATUS
+----------------------------------
+- Not executed on MongoDB Atlas due to `TLSV1_ALERT_INTERNAL_ERROR` (IP not whitelisted).
+- `save_user_timetable()` also lacked an explicit `if not res.acknowledged:` check.
+
+12. REQUIRED FIX
+----------------
+1. `home/services/timetable_service.py`:
+   - In `save_user_timetable()`, verify `res.acknowledged` is `True` after `col.update_one(..., upsert=True)`.
+   - Distinguish `matched_count == 1` and `modified_count == 0` (valid unchanged update when `acknowledged` is `True`).
+   - In the `except Exception as e:` block, DO NOT return `"status": "success"` or `"Timetable saved successfully."`. Return `"status": "error"`, `"acknowledged": False`, and a clear, credential-free error message explaining that MongoDB Atlas did not save the timetable.
+2. `home/views.py`:
+   - In `timetable_api()`, if `res.get("status") != "success"`, return HTTP `503` (Service Unavailable) so `resp.ok` is `False` on the frontend.
+3. `frontend/templates/dashboard/profile.html`:
+   - In `handleTimetableDone()`, require `resp.ok && res.status === 'success' && res.acknowledged === true` before closing the modal and showing the success toast.
+   - Otherwise, keep the modal open, display the backend error message cleanly via `showToast(msg, true)` (error styling), and log/preserve user selections.
+
+13. FILES THAT NEED MODIFICATION
+--------------------------------
+- `bug.txt` (this report)
+- `home/services/timetable_service.py`
+- `home/views.py`
+- `frontend/templates/dashboard/profile.html`
+- `home/tests_timetable.py` (update tests to verify error status when MongoDB fails and `acknowledged=True` check on success)
+
+================================================================================
+PHASE 7: RESOLUTION & VERIFICATION SUMMARY
+================================================================================
+
+14. CONFIRMED ROOT CAUSE
+------------------------
+1. Primary Save Failure (`DuplicateKeyError` on `create_index`):
+   - In `home/services/timetable_service.py` (`save_user_timetable()`, line 262), the code
+     executed `col.create_index("user_id", unique=True, background=True)` on every save.
+   - The existing `time_table.table` collection on MongoDB Atlas contains two legacy documents
+     (`6b0195c14ca5008431ae5a5c` and `6b01bd743a9834090870e87e`) with `user_id: None` (`null`).
+   - Building a standard unique index failed with:
+     `pymongo.errors.DuplicateKeyError: E11000 duplicate key error collection: time_table.table index: user_id_1 dup key: { user_id: null }`
+   - That exception aborted `save_user_timetable()` BEFORE `col.update_one(...)` ran, and was
+     caught by `except Exception as e:`, returning `"Failed to save timetable to MongoDB. Please verify database connectivity and try again."`.
+2. Secondary Timeout Issue:
+   - `timeout_ms=3000` in `save_user_timetable()` (and `2500` in `get_user_timetable()`) was too
+     short for MongoDB Atlas SRV replica-set selection over normal Wi-Fi, causing intermittent
+     `ServerSelectionTimeoutError` / `NetworkTimeout`.
+
+15. FIX IMPLEMENTED & MODIFIED FILES
+------------------------------------
+1. `home/services/timetable_service.py`
+   - Replaced unconditional `col.create_index("user_id", unique=True, ...)` with a once-per-process
+     partial unique index (`partialFilterExpression={"user_id": {"$type": "number"}}`) wrapped
+     in a non-fatal `try/except`, so legacy `user_id: null` documents are ignored while numeric
+     `user_id` uniqueness is enforced.
+   - Increased `timeout_ms` to `15000` in `get_user_timetable()` and `save_user_timetable()`.
+   - Verified `res.acknowledged` is `True` on `col.update_one(..., upsert=True)` and made post-write
+     `col.find_one` readback non-fatal if it hits a transient read timeout after an acknowledged write.
+   - Distinguished `upserted_id` (insert), `matched_count == 1 and modified_count == 0` (unchanged),
+     and `modified_count > 0` (updated).
+   - Removed false-success fallback on MongoDB errors and logged full exception via `logger.exception()`.
+2. `home/views.py`
+   - `timetable_api()` returns HTTP `503` when `res.get("status") != "success"` or `res.get("acknowledged") is not True`.
+3. `frontend/templates/dashboard/profile.html`
+   - `handleTimetableDone()` closes the modal and shows success ONLY when `resp.ok && res.status === 'success' && res.acknowledged === true`.
+4. `home/tests_timetable.py`
+   - Verified validation, mocked CRUD, `matched_count=1/modified_count=0`, user isolation, and `503` error reporting.
+
+16. API ENDPOINT & MONGODB TARGET
+---------------------------------
+- API Endpoint: `/dashboard/api/timetable/` (`GET`, `POST`, `PUT`)
+- MongoDB Database: `time_table` (from `DATABASE` env var)
+- MongoDB Collection: `table` (from `COLLECTION` env var)
+
+17. VERIFICATION RESULTS (2026-12-01)
+-------------------------------------
+- Automated Unit Tests (`.\.venv\Scripts\python.exe manage.py test home.tests_timetable`):
+  - PASSED: 11 / 11 tests in 0.492s.
+- Live MongoDB Atlas End-to-End Test (user_id=99999, cleaned up afterward):
+  - TEST 1 (Ping & Collection): `{'ok': 1}` on `time_table.table` — PASSED.
+  - TEST 2 (Insert): `status='success'`, `source='mongodb'`, `acknowledged=True`, `upserted_id='6b0ee8393b67e064953ca977'` — PASSED.
+  - TEST 3 (Update): `status='success'`, `source='mongodb'`, `acknowledged=True`, `matched_count=1`, `modified_count=1`, `count_documents({'user_id': 99999}) == 1` (no duplicate) — PASSED.
+  - TEST 4 (Retrieval): `get_user_timetable(99999)` returned exact updated arrays from `source='mongodb'` — PASSED.
+- Note on Browser UI Verification:
+  - Backend and live MongoDB Atlas persistence are verified directly via Python/Django; browser UI click-through with an authenticated session was not automated in this turn (please test clicking Done in the browser).
+
+18. REMAINING BLOCKER
+---------------------
+- None for backend/MongoDB Atlas persistence (assuming your current IP remains whitelisted in Atlas Network Access).

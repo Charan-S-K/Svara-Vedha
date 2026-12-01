@@ -1,0 +1,16 @@
+Current Public IP Address for MongoDB Atlas Network Access:
+1.39.180.111
+
+CIDR format (single IP):
+1.39.180.111/32
+
+Note:
+If your ISP assigns dynamic IPs and you want to allow access from any IP during development, you can add:
+0.0.0.0/0
+
+Where to add it:
+1. Open MongoDB Atlas Dashboard (https://cloud.mongodb.com)
+2. Go to Security -> Network Access
+3. Click "+ ADD IP ADDRESS"
+4. Enter: 1.39.180.111 (or 1.39.180.111/32)
+5. Click "Confirm" and wait ~1 minute for status to become Active.

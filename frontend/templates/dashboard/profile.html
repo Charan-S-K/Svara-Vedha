@@ -1171,13 +1171,37 @@
                     </button>
                 </div>
 
-                <!-- Two Vertical Cards navigating to the Blank Timetable -->
+                <!-- Dynamic Options Container (strictly one option per user) -->
                 <div class="pt-2 space-y-3.5">
-                    <!-- Option 1: Add Time Table -->
+                    <!-- Loading Indicator while checking MongoDB status -->
+                    <div id="timetableOptionsLoading" class="py-8 flex flex-col items-center justify-center gap-3 text-slate-300">
+                        <svg class="animate-spin h-6 w-6 text-purple-400" fill="none" viewBox="0 0 24 24">
+                            <circle class="opacity-25" cx="12" cy="12" r="10" stroke="currentColor" stroke-width="4"></circle>
+                            <path class="opacity-75" fill="currentColor" d="M4 12a8 8 0 018-8v8H4z"></path>
+                        </svg>
+                        <span class="text-xs font-medium text-slate-400">Checking your timetable status...</span>
+                    </div>
+
+                    <!-- Error State if status API fails (never assumes no timetable) -->
+                    <div id="timetableOptionsError" class="hidden p-4 rounded-2xl bg-rose-950/40 border border-rose-500/40 text-rose-200 text-xs space-y-3">
+                        <div class="flex items-start gap-2.5">
+                            <i data-lucide="alert-circle" class="w-4 h-4 text-rose-400 flex-shrink-0 mt-0.5"></i>
+                            <span id="timetableOptionsErrorMsg">Could not verify timetable status. Please try again.</span>
+                        </div>
+                        <button
+                            type="button"
+                            onclick="refreshTimetableOptionsStatus()"
+                            class="py-1.5 px-3 rounded-lg bg-rose-600/80 hover:bg-rose-600 text-white font-semibold text-xs transition-colors cursor-pointer"
+                        >
+                            Retry
+                        </button>
+                    </div>
+
+                    <!-- Option 1: Add Time Table (shown ONLY when user has no existing timetable) -->
                     <div 
                         onclick="navigateToTimetableStep('timetable', 'add')"
                         id="optionCardAddTimeTable"
-                        class="group w-full p-4 sm:p-4.5 rounded-2xl bg-[#24242e] hover:bg-[#2b2b38] border border-slate-700/70 hover:border-purple-500/80 shadow-md hover:shadow-xl transition-all duration-200 flex items-center justify-between gap-4 cursor-pointer text-left transform active:scale-[0.99]"
+                        class="hidden group w-full p-4 sm:p-4.5 rounded-2xl bg-[#24242e] hover:bg-[#2b2b38] border border-slate-700/70 hover:border-purple-500/80 shadow-md hover:shadow-xl transition-all duration-200 flex items-center justify-between gap-4 cursor-pointer text-left transform active:scale-[0.99]"
                     >
                         <div class="flex items-center gap-4 min-w-0">
                             <!-- Rounded lilac icon badge -->
@@ -1200,11 +1224,11 @@
                         </div>
                     </div>
 
-                    <!-- Option 2: Edit Time Table -->
+                    <!-- Option 2: Edit Time Table (shown ONLY when user already has a timetable) -->
                     <div 
                         onclick="navigateToTimetableStep('timetable', 'edit')"
                         id="optionCardEditTimeTable"
-                        class="group w-full p-4 sm:p-4.5 rounded-2xl bg-[#24242e] hover:bg-[#2b2b38] border border-slate-700/70 hover:border-purple-500/80 shadow-md hover:shadow-xl transition-all duration-200 flex items-center justify-between gap-4 cursor-pointer text-left transform active:scale-[0.99]"
+                        class="hidden group w-full p-4 sm:p-4.5 rounded-2xl bg-[#24242e] hover:bg-[#2b2b38] border border-slate-700/70 hover:border-purple-500/80 shadow-md hover:shadow-xl transition-all duration-200 flex items-center justify-between gap-4 cursor-pointer text-left transform active:scale-[0.99]"
                     >
                         <div class="flex items-center gap-4 min-w-0">
                             <!-- Rounded lilac icon badge -->
@@ -1522,14 +1546,14 @@
 
         /* ================= TOAST NOTIFICATION HELPER ================= */
         let toastTimeout;
-        function showToast(msg) {
+        function showToast(msg, durationMs = 2500) {
             const toast = document.getElementById('toastBox');
             document.getElementById('toastMessage').innerText = msg;
             toast.classList.remove('translate-y-24', 'opacity-0');
             clearTimeout(toastTimeout);
             toastTimeout = setTimeout(() => {
                 toast.classList.add('translate-y-24', 'opacity-0');
-            }, 2500);
+            }, durationMs);
         }
 
         /* ================= USER PROFILE DROPDOWN ================= */
@@ -1969,6 +1993,65 @@
             }
         }
 
+        let currentTimetableMode = null;
+
+        // Check whether authenticated user already has a timetable in MongoDB
+        async function refreshTimetableOptionsStatus() {
+            const loadingEl = document.getElementById('timetableOptionsLoading');
+            const errorEl = document.getElementById('timetableOptionsError');
+            const errorMsgEl = document.getElementById('timetableOptionsErrorMsg');
+            const addCard = document.getElementById('optionCardAddTimeTable');
+            const editCard = document.getElementById('optionCardEditTimeTable');
+
+            if (loadingEl) loadingEl.classList.remove('hidden');
+            if (errorEl) errorEl.classList.add('hidden');
+            if (addCard) addCard.classList.add('hidden');
+            if (editCard) editCard.classList.add('hidden');
+
+            try {
+                const resp = await fetch('/dashboard/api/timetable/status/', {
+                    method: 'GET',
+                    credentials: 'same-origin'
+                });
+                const rawText = await resp.text();
+                let data = {};
+                try {
+                    data = rawText ? JSON.parse(rawText) : {};
+                } catch (_) {
+                    data = { message: `Server returned HTTP ${resp.status} (non-JSON response).` };
+                }
+
+                if (!resp.ok || typeof data.exists !== 'boolean') {
+                    if (loadingEl) loadingEl.classList.add('hidden');
+                    if (errorMsgEl) {
+                        errorMsgEl.innerText = data.message || `Unable to verify timetable status (HTTP ${resp.status}).`;
+                    }
+                    if (errorEl) errorEl.classList.remove('hidden');
+                    lucide.createIcons();
+                    return null;
+                }
+
+                if (loadingEl) loadingEl.classList.add('hidden');
+                if (data.exists === true) {
+                    if (addCard) addCard.classList.add('hidden');
+                    if (editCard) editCard.classList.remove('hidden');
+                } else {
+                    if (editCard) editCard.classList.add('hidden');
+                    if (addCard) addCard.classList.remove('hidden');
+                }
+                lucide.createIcons();
+                return data.exists;
+            } catch (err) {
+                if (loadingEl) loadingEl.classList.add('hidden');
+                if (errorMsgEl) {
+                    errorMsgEl.innerText = 'Connection error while checking timetable status.';
+                }
+                if (errorEl) errorEl.classList.remove('hidden');
+                lucide.createIcons();
+                return null;
+            }
+        }
+
         // Save timetable to backend MongoDB when Done is clicked
         async function handleTimetableDone() {
             const doneBtn = document.getElementById('btnTimetableDone');
@@ -2018,8 +2101,9 @@
 
             try {
                 const csrfToken = getCsrfToken();
+                const httpMethod = currentTimetableMode === 'edit' ? 'PUT' : 'POST';
                 const resp = await fetch('/dashboard/api/timetable/', {
-                    method: 'POST',
+                    method: httpMethod,
                     headers: {
                         'Content-Type': 'application/json',
                         'X-CSRFToken': csrfToken
@@ -2028,11 +2112,15 @@
                 });
 
                 const res = await resp.json();
-                if (resp.ok && res.status === 'success') {
+                if (resp.ok && res.status === 'success' && res.acknowledged === true) {
+                    await refreshTimetableOptionsStatus();
                     closeTimeTableModal();
                     showToast(res.message || "Timetable saved successfully!");
                 } else {
-                    showToast(res.message || "Failed to save timetable.");
+                    if (resp.status === 409) {
+                        await refreshTimetableOptionsStatus();
+                    }
+                    showToast(res.message || "Failed to save timetable to MongoDB.", 4500);
                 }
             } catch (e) {
                 showToast("Connection error while saving timetable.");
@@ -2070,6 +2158,7 @@
             if (!optionsView || !blankView) return;
 
             if (step === 'timetable') {
+                currentTimetableMode = mode;
                 optionsView.classList.add('hidden');
                 blankView.classList.remove('hidden');
                 if (modalCard) {
@@ -2086,12 +2175,14 @@
                     syncTimetableCellUI();
                 }
             } else {
+                currentTimetableMode = null;
                 blankView.classList.add('hidden');
                 optionsView.classList.remove('hidden');
                 if (modalCard) {
                     modalCard.classList.remove('max-w-5xl', 'lg:max-w-6xl');
                     modalCard.classList.add('max-w-xl');
                 }
+                refreshTimetableOptionsStatus();
             }
             lucide.createIcons();
         }
