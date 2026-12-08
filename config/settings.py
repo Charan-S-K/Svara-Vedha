@@ -215,6 +215,18 @@ MONGODB_COLLECTION = os.getenv("MONGODB_COLLECTION", "face_templates")
 MONGODB_ATTENDANCE_COLLECTION = os.getenv("MONGODB_ATTENDANCE_COLLECTION", "attendance_records")
 MONGODB_USER_DATABASE = os.getenv("MONGODB_USER_DATABASE", "user")
 MONGODB_USER_COLLECTION = os.getenv("MONGODB_USER_COLLECTION", "users")
+TIME_DATABASE = os.getenv("TIME_DATABASE")
+TIME_COLLECTION = os.getenv("TIME_COLLECTION")
+
+# ==============================================================================
+# SVARAABHAVA — Mentee Management, LeetCode Cache & Attendance Settings
+# ==============================================================================
+MENTOR_DATABASE = os.getenv("MENTOR_DATABASE", "mentor")
+MENTEES_COLLECTION = os.getenv("MENTEES_COLLECTION", "mentees")
+LEETCODE_STATS_COLLECTION = os.getenv("LEETCODE_STATS_COLLECTION", "leetcode_stats")
+ATTENDANCE_SHORTAGE_THRESHOLD = float(os.getenv("ATTENDANCE_SHORTAGE_THRESHOLD", "75.0"))
+LEETCODE_CACHE_TTL_HOURS = int(os.getenv("LEETCODE_CACHE_TTL_HOURS", "12"))
+MENTEE_REGISTRATION_URL = os.getenv("MENTEE_REGISTRATION_URL", "")
 
 # Application-level Encryption Secret for Face Templates (Fernet 32-byte key)
 BIOMETRIC_ENCRYPTION_KEY = os.getenv("BIOMETRIC_ENCRYPTION_KEY", os.getenv("FACE_ENCRYPTION_KEY", None))

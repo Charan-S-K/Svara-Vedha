@@ -66,6 +66,14 @@ def profile(request):
         import logging
         logging.getLogger(__name__).warning("Error fetching face template for profile: %s", e)
 
+    has_timetable = False
+    try:
+        from accounts.services.timetable_service import user_has_timetable
+        has_timetable = user_has_timetable(user.id)
+    except Exception as e:
+        import logging
+        logging.getLogger(__name__).warning("Error checking timetable status for profile: %s", e)
+
     context = {
         "first_name": user.first_name,
         "last_name": user.last_name,
@@ -74,9 +82,106 @@ def profile(request):
         "can_update_face": can_update_face,
         "days_remaining": days_remaining,
         "last_face_update": last_face_update,
+        "has_timetable": has_timetable,
     }
 
     return render(request, "dashboard/profile.html", context)
+
+
+def profile_timetable(request):
+    """
+    GET: Fetch the authenticated user's saved timetable from MongoDB.
+    POST: Insert or update the authenticated user's timetable in MongoDB.
+    """
+    if not request.user.is_authenticated:
+        return JsonResponse(
+            {"success": False, "error": "Authentication required."},
+            status=401,
+        )
+
+    if request.method not in ("GET", "POST"):
+        return JsonResponse(
+            {"success": False, "error": "Method not allowed."},
+            status=405,
+        )
+
+    import json
+    import logging
+    from accounts.services.mongo_connection import MongoConnectionError
+    from accounts.services.timetable_service import (
+        TimetableConfigurationError,
+        TimetableValidationError,
+        get_user_timetable,
+        save_user_timetable,
+    )
+
+    logger = logging.getLogger(__name__)
+
+    if request.method == "GET":
+        try:
+            timetable = get_user_timetable(request.user.id)
+            if timetable is None:
+                return JsonResponse({
+                    "success": True,
+                    "has_timetable": False,
+                    "timetable": None,
+                })
+            return JsonResponse({
+                "success": True,
+                "has_timetable": True,
+                "timetable": {
+                    "mon": timetable["mon"],
+                    "tues": timetable["tues"],
+                    "wed": timetable["wed"],
+                    "thurs": timetable["thurs"],
+                    "fri": timetable["fri"],
+                    "sat": timetable["sat"],
+                },
+            })
+        except (MongoConnectionError, TimetableConfigurationError) as exc:
+            logger.error("Timetable retrieval failed for user %s: %s", request.user.id, exc)
+            return JsonResponse({"success": False, "error": str(exc)}, status=503)
+        except Exception as exc:
+            logger.exception("Unexpected error retrieving timetable for user %s", request.user.id)
+            return JsonResponse(
+                {"success": False, "error": "Unable to load timetable at this time."},
+                status=500,
+            )
+
+    # POST: save / update
+    try:
+        payload = json.loads(request.body.decode("utf-8"))
+    except Exception:
+        return JsonResponse(
+            {"success": False, "error": "Invalid JSON payload."},
+            status=400,
+        )
+
+    try:
+        result = save_user_timetable(request.user, payload)
+        action_msg = (
+            "Timetable updated successfully."
+            if result["action"] == "updated"
+            else "Timetable saved successfully."
+        )
+        return JsonResponse({
+            "success": True,
+            "action": result["action"],
+            "has_timetable": True,
+            "message": action_msg,
+            "timetable": result["timetable"],
+        })
+    except TimetableValidationError as exc:
+        return JsonResponse({"success": False, "error": str(exc)}, status=400)
+    except (MongoConnectionError, TimetableConfigurationError) as exc:
+        logger.error("Timetable save failed for user %s: %s", request.user.id, exc)
+        return JsonResponse({"success": False, "error": str(exc)}, status=503)
+    except Exception as exc:
+        logger.exception("Unexpected error saving timetable for user %s", request.user.id)
+        return JsonResponse(
+            {"success": False, "error": "Failed to save timetable. Please try again."},
+            status=500,
+        )
 
 @login_required(login_url="login")
 def change_password(request):

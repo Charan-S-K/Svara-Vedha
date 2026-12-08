@@ -215,6 +215,94 @@
         .profile-input:focus {
             box-shadow: 0 0 0 3px rgba(124, 58, 237, 0.15);
         }
+
+        /* ================= TIMETABLE MODAL & GRID ================= */
+        dialog#timetableModal:modal {
+            overscroll-behavior: contain;
+            max-width: min(96vw, 1040px);
+            width: 100%;
+            margin: auto;
+            padding: 0;
+            border: none;
+            background: transparent;
+            color: inherit;
+        }
+        dialog#timetableModal::backdrop {
+            background: rgba(2, 6, 23, 0.72);
+            backdrop-filter: blur(8px);
+            -webkit-backdrop-filter: blur(8px);
+            overflow: hidden;
+            overscroll-behavior: contain;
+        }
+        .tt-grid-table {
+            width: 100%;
+            border-collapse: collapse;
+            table-layout: fixed;
+            min-width: 820px;
+        }
+        .tt-grid-table th,
+        .tt-grid-table td {
+            border: 1px solid rgba(148, 163, 184, 0.16);
+        }
+        .tt-period-cell-btn {
+            width: 100%;
+            height: 56px;
+            display: flex;
+            flex-direction: column;
+            align-items: center;
+            justify-content: center;
+            gap: 2px;
+            background: rgba(15, 23, 42, 0.55);
+            color: #94a3b8;
+            cursor: pointer;
+            transition: background-color 0.15s ease, color 0.15s ease, box-shadow 0.15s ease;
+            border: none;
+        }
+        .tt-period-cell-btn:hover {
+            background: rgba(124, 58, 237, 0.22);
+            color: #f8fafc;
+        }
+        .tt-period-cell-btn:focus-visible {
+            outline: 2px solid #8b5cf6;
+            outline-offset: -2px;
+        }
+        .tt-period-cell-btn.is-selected {
+            background: linear-gradient(135deg, rgba(124, 58, 237, 0.42), rgba(58, 163, 149, 0.34));
+            color: #ffffff;
+            box-shadow: inset 0 0 0 1.5px rgba(167, 139, 250, 0.9);
+        }
+        .tt-period-cell-btn .tt-tick {
+            display: none;
+            font-size: 13px;
+            line-height: 1;
+            font-weight: 800;
+            color: #34d399;
+        }
+        .tt-period-cell-btn.is-selected .tt-tick {
+            display: inline-flex;
+            align-items: center;
+            justify-content: center;
+        }
+        .tt-break-col {
+            background: rgba(7, 10, 22, 0.96);
+            color: #cbd5e1;
+            text-align: center;
+            vertical-align: middle;
+            user-select: none;
+            padding: 8px 4px;
+        }
+        .tt-break-letters {
+            display: flex;
+            flex-direction: column;
+            align-items: center;
+            justify-content: center;
+            gap: 3px;
+            font-size: 11px;
+            font-weight: 700;
+            letter-spacing: 0.08em;
+            line-height: 1.15;
+            color: #e2e8f0;
+        }
     </style>
 </head>
 <body class="min-h-screen bg-[#f3f5fa] dark:bg-[#090b1e] text-slate-900 dark:text-slate-100 flex flex-col font-sans antialiased overflow-x-hidden selection:bg-purple-500 selection:text-white transition-colors duration-300">
@@ -385,6 +473,16 @@
                 </a>
                 <div class="nav-tooltip">
                     Voice Analysis
+                </div>
+            </div>
+
+            <!-- 4. MENTEE MANAGEMENT ICON -->
+            <div class="relative nav-btn group">
+                <a href="{% url 'mentees_management' %}" class="nav-item-btn w-10 h-10 sm:w-11 sm:h-11 rounded-xl sm:rounded-2xl text-slate-400 hover:text-brand-600 dark:hover:text-brand-400 hover:bg-brand-50/60 dark:hover:bg-slate-800 flex items-center justify-center transition-all duration-300 transform group-hover:scale-110 group-hover:shadow-md group-hover:shadow-brand-500/20 active:scale-95 cursor-pointer" aria-label="Mentee Management">
+                    <i data-lucide="users" class="w-5 h-5 transition-transform duration-300 group-hover:-translate-y-0.5"></i>
+                </a>
+                <div class="nav-tooltip">
+                    Mentee Management
                 </div>
             </div>
 
@@ -583,6 +681,20 @@
                             >
                                 <i data-lucide="edit-3" class="w-4 h-4"></i>
                                 <span>Edit Profile</span>
+                            </button>
+                        </div>
+
+                        <!-- Add / Edit Timetable Action Button -->
+                        <div>
+                            <button 
+                                type="button" 
+                                id="btnTimetableAction"
+                                data-has-timetable="{% if has_timetable %}true{% else %}false{% endif %}"
+                                onclick="openTimetableModal()"
+                                class="w-full py-3 px-4 rounded-xl bg-[#090b1e] hover:bg-slate-800 dark:bg-white dark:hover:bg-slate-100 text-white dark:text-slate-900 font-bold text-xs sm:text-sm shadow-md hover:shadow-lg transition-all transform active:scale-[0.99] cursor-pointer flex items-center justify-center gap-2"
+                            >
+                                <i data-lucide="calendar-days" class="w-4 h-4"></i>
+                                <span id="btnTimetableActionText">{% if has_timetable %}Edit Timetable{% else %}Add Timetable{% endif %}</span>
                             </button>
                         </div>
                     </div>
@@ -1119,6 +1231,194 @@
         </div>
     </div>
 
+    <!-- ==================== MODAL: SCHEDULE / TIMETABLE ==================== -->
+    <dialog id="timetableModal" closedby="any" aria-labelledby="timetableModalTitle">
+        <div class="w-full rounded-2xl sm:rounded-3xl bg-[#0b101d] text-slate-100 border border-slate-700/80 shadow-2xl overflow-hidden animate-slide-up">
+            <!-- Header -->
+            <div class="flex items-center justify-between px-5 sm:px-7 py-4 border-b border-slate-800 bg-[#0f1629]">
+                <div class="flex items-center gap-3">
+                    <div class="w-9 h-9 rounded-xl bg-brand-600/20 border border-brand-500/30 text-brand-400 flex items-center justify-center">
+                        <i data-lucide="calendar-days" class="w-5 h-5"></i>
+                    </div>
+                    <div>
+                        <div class="flex items-center gap-2">
+                            <h1 id="timetableModalTitle" class="font-heading font-extrabold text-base sm:text-lg text-white tracking-tight">Schedule</h1>
+                            <span id="timetableModeBadge" class="text-[10px] font-bold uppercase tracking-wider px-2 py-0.5 rounded-full bg-brand-600/25 text-brand-300 border border-brand-500/30">Add Timetable</span>
+                        </div>
+                        <p class="text-[11px] text-slate-400">Select periods (1–8) for each day. Click a cell again to deselect.</p>
+                    </div>
+                </div>
+                <button type="button" onclick="closeTimetableModal()" aria-label="Close Timetable Modal" class="w-8 h-8 rounded-full hover:bg-slate-800 flex items-center justify-center text-slate-400 hover:text-white cursor-pointer transition-colors">
+                    <i data-lucide="x" class="w-5 h-5"></i>
+                </button>
+            </div>
+
+            <!-- Inline Status / Error Banner -->
+            <div id="timetableStatusBanner" class="hidden mx-5 sm:mx-7 mt-4 px-3.5 py-2.5 rounded-xl text-xs font-semibold border"></div>
+
+            <!-- Timetable Grid -->
+            <div class="p-4 sm:p-6 overflow-x-auto">
+                <table class="tt-grid-table rounded-xl overflow-hidden">
+                    <thead>
+                        <tr class="bg-[#151c2f] text-slate-200 text-[11px] font-semibold">
+                            <th scope="col" class="w-28 py-3 px-2 text-center uppercase tracking-wider text-slate-400">Day</th>
+                            <th scope="col" class="py-2.5 px-1 text-center">
+                                <div class="text-xs font-bold text-white">Period 1</div>
+                                <div class="text-[10px] text-slate-400 font-normal mt-0.5">9:00 - 9:55</div>
+                            </th>
+                            <th scope="col" class="py-2.5 px-1 text-center">
+                                <div class="text-xs font-bold text-white">Period 2</div>
+                                <div class="text-[10px] text-slate-400 font-normal mt-0.5">10:00 - 10:50</div>
+                            </th>
+                            <th scope="col" class="w-16 py-2.5 px-1 text-center bg-[#090d18]">
+                                <div class="text-[10px] text-slate-400 font-medium">10:50 - 11:10</div>
+                            </th>
+                            <th scope="col" class="py-2.5 px-1 text-center">
+                                <div class="text-xs font-bold text-white">Period 3</div>
+                                <div class="text-[10px] text-slate-400 font-normal mt-0.5">11:10 - 12:05</div>
+                            </th>
+                            <th scope="col" class="py-2.5 px-1 text-center">
+                                <div class="text-xs font-bold text-white">Period 4</div>
+                                <div class="text-[10px] text-slate-400 font-normal mt-0.5">12:00 - 1:00</div>
+                            </th>
+                            <th scope="col" class="w-16 py-2.5 px-1 text-center bg-[#090d18]">
+                                <div class="text-[10px] text-slate-400 font-medium">1:00 - 1:45</div>
+                            </th>
+                            <th scope="col" class="py-2.5 px-1 text-center">
+                                <div class="text-xs font-bold text-white">Period 5</div>
+                                <div class="text-[10px] text-slate-400 font-normal mt-0.5">1:45 - 2:45</div>
+                            </th>
+                            <th scope="col" class="py-2.5 px-1 text-center">
+                                <div class="text-xs font-bold text-white">Period 6</div>
+                                <div class="text-[10px] text-slate-400 font-normal mt-0.5">2:45 - 3:45</div>
+                            </th>
+                            <th scope="col" class="py-2.5 px-1 text-center">
+                                <div class="text-xs font-bold text-white">Period 7</div>
+                                <div class="text-[10px] text-slate-400 font-normal mt-0.5">3:45 - 4:45</div>
+                            </th>
+                            <th scope="col" class="py-2.5 px-1 text-center">
+                                <div class="text-xs font-bold text-white">Period 8</div>
+                                <div class="text-[10px] text-slate-400 font-normal mt-0.5">4:45 - 5:35</div>
+                            </th>
+                        </tr>
+                    </thead>
+                    <tbody id="timetableGridBody">
+                        <!-- Monday -->
+                        <tr>
+                            <th scope="row" class="bg-[#111829] text-slate-100 font-heading font-bold text-xs sm:text-sm tracking-wide py-2 px-2 text-center">Monday</th>
+                            <td class="p-0"><button type="button" class="tt-period-cell-btn" data-day="mon" data-period="1" aria-pressed="false" aria-label="Monday Period 1" onclick="toggleTimetableCell(this)"><span class="text-xs font-bold">1</span><span class="tt-tick" aria-hidden="true">✓</span></button></td>
+                            <td class="p-0"><button type="button" class="tt-period-cell-btn" data-day="mon" data-period="2" aria-pressed="false" aria-label="Monday Period 2" onclick="toggleTimetableCell(this)"><span class="text-xs font-bold">2</span><span class="tt-tick" aria-hidden="true">✓</span></button></td>
+                            <td rowspan="6" class="tt-break-col">
+                                <div class="tt-break-letters" aria-label="Short Break">
+                                    <span>S</span><span>H</span><span>O</span><span>R</span><span>T</span>
+                                    <span class="h-2"></span>
+                                    <span>B</span><span>R</span><span>E</span><span>A</span><span>K</span>
+                                </div>
+                            </td>
+                            <td class="p-0"><button type="button" class="tt-period-cell-btn" data-day="mon" data-period="3" aria-pressed="false" aria-label="Monday Period 3" onclick="toggleTimetableCell(this)"><span class="text-xs font-bold">3</span><span class="tt-tick" aria-hidden="true">✓</span></button></td>
+                            <td class="p-0"><button type="button" class="tt-period-cell-btn" data-day="mon" data-period="4" aria-pressed="false" aria-label="Monday Period 4" onclick="toggleTimetableCell(this)"><span class="text-xs font-bold">4</span><span class="tt-tick" aria-hidden="true">✓</span></button></td>
+                            <td rowspan="6" class="tt-break-col">
+                                <div class="tt-break-letters" aria-label="Lunch Break">
+                                    <span>L</span><span>U</span><span>N</span><span>C</span><span>H</span>
+                                    <span class="h-2"></span>
+                                    <span>B</span><span>R</span><span>E</span><span>A</span><span>K</span>
+                                </div>
+                            </td>
+                            <td class="p-0"><button type="button" class="tt-period-cell-btn" data-day="mon" data-period="5" aria-pressed="false" aria-label="Monday Period 5" onclick="toggleTimetableCell(this)"><span class="text-xs font-bold">5</span><span class="tt-tick" aria-hidden="true">✓</span></button></td>
+                            <td class="p-0"><button type="button" class="tt-period-cell-btn" data-day="mon" data-period="6" aria-pressed="false" aria-label="Monday Period 6" onclick="toggleTimetableCell(this)"><span class="text-xs font-bold">6</span><span class="tt-tick" aria-hidden="true">✓</span></button></td>
+                            <td class="p-0"><button type="button" class="tt-period-cell-btn" data-day="mon" data-period="7" aria-pressed="false" aria-label="Monday Period 7" onclick="toggleTimetableCell(this)"><span class="text-xs font-bold">7</span><span class="tt-tick" aria-hidden="true">✓</span></button></td>
+                            <td class="p-0"><button type="button" class="tt-period-cell-btn" data-day="mon" data-period="8" aria-pressed="false" aria-label="Monday Period 8" onclick="toggleTimetableCell(this)"><span class="text-xs font-bold">8</span><span class="tt-tick" aria-hidden="true">✓</span></button></td>
+                        </tr>
+                        <!-- Tuesday -->
+                        <tr>
+                            <th scope="row" class="bg-[#111829] text-slate-100 font-heading font-bold text-xs sm:text-sm tracking-wide py-2 px-2 text-center">Tuesday</th>
+                            <td class="p-0"><button type="button" class="tt-period-cell-btn" data-day="tues" data-period="1" aria-pressed="false" aria-label="Tuesday Period 1" onclick="toggleTimetableCell(this)"><span class="text-xs font-bold">1</span><span class="tt-tick" aria-hidden="true">✓</span></button></td>
+                            <td class="p-0"><button type="button" class="tt-period-cell-btn" data-day="tues" data-period="2" aria-pressed="false" aria-label="Tuesday Period 2" onclick="toggleTimetableCell(this)"><span class="text-xs font-bold">2</span><span class="tt-tick" aria-hidden="true">✓</span></button></td>
+                            <td class="p-0"><button type="button" class="tt-period-cell-btn" data-day="tues" data-period="3" aria-pressed="false" aria-label="Tuesday Period 3" onclick="toggleTimetableCell(this)"><span class="text-xs font-bold">3</span><span class="tt-tick" aria-hidden="true">✓</span></button></td>
+                            <td class="p-0"><button type="button" class="tt-period-cell-btn" data-day="tues" data-period="4" aria-pressed="false" aria-label="Tuesday Period 4" onclick="toggleTimetableCell(this)"><span class="text-xs font-bold">4</span><span class="tt-tick" aria-hidden="true">✓</span></button></td>
+                            <td class="p-0"><button type="button" class="tt-period-cell-btn" data-day="tues" data-period="5" aria-pressed="false" aria-label="Tuesday Period 5" onclick="toggleTimetableCell(this)"><span class="text-xs font-bold">5</span><span class="tt-tick" aria-hidden="true">✓</span></button></td>
+                            <td class="p-0"><button type="button" class="tt-period-cell-btn" data-day="tues" data-period="6" aria-pressed="false" aria-label="Tuesday Period 6" onclick="toggleTimetableCell(this)"><span class="text-xs font-bold">6</span><span class="tt-tick" aria-hidden="true">✓</span></button></td>
+                            <td class="p-0"><button type="button" class="tt-period-cell-btn" data-day="tues" data-period="7" aria-pressed="false" aria-label="Tuesday Period 7" onclick="toggleTimetableCell(this)"><span class="text-xs font-bold">7</span><span class="tt-tick" aria-hidden="true">✓</span></button></td>
+                            <td class="p-0"><button type="button" class="tt-period-cell-btn" data-day="tues" data-period="8" aria-pressed="false" aria-label="Tuesday Period 8" onclick="toggleTimetableCell(this)"><span class="text-xs font-bold">8</span><span class="tt-tick" aria-hidden="true">✓</span></button></td>
+                        </tr>
+                        <!-- Wednesday -->
+                        <tr>
+                            <th scope="row" class="bg-[#111829] text-slate-100 font-heading font-bold text-xs sm:text-sm tracking-wide py-2 px-2 text-center">Wednesday</th>
+                            <td class="p-0"><button type="button" class="tt-period-cell-btn" data-day="wed" data-period="1" aria-pressed="false" aria-label="Wednesday Period 1" onclick="toggleTimetableCell(this)"><span class="text-xs font-bold">1</span><span class="tt-tick" aria-hidden="true">✓</span></button></td>
+                            <td class="p-0"><button type="button" class="tt-period-cell-btn" data-day="wed" data-period="2" aria-pressed="false" aria-label="Wednesday Period 2" onclick="toggleTimetableCell(this)"><span class="text-xs font-bold">2</span><span class="tt-tick" aria-hidden="true">✓</span></button></td>
+                            <td class="p-0"><button type="button" class="tt-period-cell-btn" data-day="wed" data-period="3" aria-pressed="false" aria-label="Wednesday Period 3" onclick="toggleTimetableCell(this)"><span class="text-xs font-bold">3</span><span class="tt-tick" aria-hidden="true">✓</span></button></td>
+                            <td class="p-0"><button type="button" class="tt-period-cell-btn" data-day="wed" data-period="4" aria-pressed="false" aria-label="Wednesday Period 4" onclick="toggleTimetableCell(this)"><span class="text-xs font-bold">4</span><span class="tt-tick" aria-hidden="true">✓</span></button></td>
+                            <td class="p-0"><button type="button" class="tt-period-cell-btn" data-day="wed" data-period="5" aria-pressed="false" aria-label="Wednesday Period 5" onclick="toggleTimetableCell(this)"><span class="text-xs font-bold">5</span><span class="tt-tick" aria-hidden="true">✓</span></button></td>
+                            <td class="p-0"><button type="button" class="tt-period-cell-btn" data-day="wed" data-period="6" aria-pressed="false" aria-label="Wednesday Period 6" onclick="toggleTimetableCell(this)"><span class="text-xs font-bold">6</span><span class="tt-tick" aria-hidden="true">✓</span></button></td>
+                            <td class="p-0"><button type="button" class="tt-period-cell-btn" data-day="wed" data-period="7" aria-pressed="false" aria-label="Wednesday Period 7" onclick="toggleTimetableCell(this)"><span class="text-xs font-bold">7</span><span class="tt-tick" aria-hidden="true">✓</span></button></td>
+                            <td class="p-0"><button type="button" class="tt-period-cell-btn" data-day="wed" data-period="8" aria-pressed="false" aria-label="Wednesday Period 8" onclick="toggleTimetableCell(this)"><span class="text-xs font-bold">8</span><span class="tt-tick" aria-hidden="true">✓</span></button></td>
+                        </tr>
+                        <!-- Thursday -->
+                        <tr>
+                            <th scope="row" class="bg-[#111829] text-slate-100 font-heading font-bold text-xs sm:text-sm tracking-wide py-2 px-2 text-center">Thursday</th>
+                            <td class="p-0"><button type="button" class="tt-period-cell-btn" data-day="thurs" data-period="1" aria-pressed="false" aria-label="Thursday Period 1" onclick="toggleTimetableCell(this)"><span class="text-xs font-bold">1</span><span class="tt-tick" aria-hidden="true">✓</span></button></td>
+                            <td class="p-0"><button type="button" class="tt-period-cell-btn" data-day="thurs" data-period="2" aria-pressed="false" aria-label="Thursday Period 2" onclick="toggleTimetableCell(this)"><span class="text-xs font-bold">2</span><span class="tt-tick" aria-hidden="true">✓</span></button></td>
+                            <td class="p-0"><button type="button" class="tt-period-cell-btn" data-day="thurs" data-period="3" aria-pressed="false" aria-label="Thursday Period 3" onclick="toggleTimetableCell(this)"><span class="text-xs font-bold">3</span><span class="tt-tick" aria-hidden="true">✓</span></button></td>
+                            <td class="p-0"><button type="button" class="tt-period-cell-btn" data-day="thurs" data-period="4" aria-pressed="false" aria-label="Thursday Period 4" onclick="toggleTimetableCell(this)"><span class="text-xs font-bold">4</span><span class="tt-tick" aria-hidden="true">✓</span></button></td>
+                            <td class="p-0"><button type="button" class="tt-period-cell-btn" data-day="thurs" data-period="5" aria-pressed="false" aria-label="Thursday Period 5" onclick="toggleTimetableCell(this)"><span class="text-xs font-bold">5</span><span class="tt-tick" aria-hidden="true">✓</span></button></td>
+                            <td class="p-0"><button type="button" class="tt-period-cell-btn" data-day="thurs" data-period="6" aria-pressed="false" aria-label="Thursday Period 6" onclick="toggleTimetableCell(this)"><span class="text-xs font-bold">6</span><span class="tt-tick" aria-hidden="true">✓</span></button></td>
+                            <td class="p-0"><button type="button" class="tt-period-cell-btn" data-day="thurs" data-period="7" aria-pressed="false" aria-label="Thursday Period 7" onclick="toggleTimetableCell(this)"><span class="text-xs font-bold">7</span><span class="tt-tick" aria-hidden="true">✓</span></button></td>
+                            <td class="p-0"><button type="button" class="tt-period-cell-btn" data-day="thurs" data-period="8" aria-pressed="false" aria-label="Thursday Period 8" onclick="toggleTimetableCell(this)"><span class="text-xs font-bold">8</span><span class="tt-tick" aria-hidden="true">✓</span></button></td>
+                        </tr>
+                        <!-- Friday -->
+                        <tr>
+                            <th scope="row" class="bg-[#111829] text-slate-100 font-heading font-bold text-xs sm:text-sm tracking-wide py-2 px-2 text-center">Friday</th>
+                            <td class="p-0"><button type="button" class="tt-period-cell-btn" data-day="fri" data-period="1" aria-pressed="false" aria-label="Friday Period 1" onclick="toggleTimetableCell(this)"><span class="text-xs font-bold">1</span><span class="tt-tick" aria-hidden="true">✓</span></button></td>
+                            <td class="p-0"><button type="button" class="tt-period-cell-btn" data-day="fri" data-period="2" aria-pressed="false" aria-label="Friday Period 2" onclick="toggleTimetableCell(this)"><span class="text-xs font-bold">2</span><span class="tt-tick" aria-hidden="true">✓</span></button></td>
+                            <td class="p-0"><button type="button" class="tt-period-cell-btn" data-day="fri" data-period="3" aria-pressed="false" aria-label="Friday Period 3" onclick="toggleTimetableCell(this)"><span class="text-xs font-bold">3</span><span class="tt-tick" aria-hidden="true">✓</span></button></td>
+                            <td class="p-0"><button type="button" class="tt-period-cell-btn" data-day="fri" data-period="4" aria-pressed="false" aria-label="Friday Period 4" onclick="toggleTimetableCell(this)"><span class="text-xs font-bold">4</span><span class="tt-tick" aria-hidden="true">✓</span></button></td>
+                            <td class="p-0"><button type="button" class="tt-period-cell-btn" data-day="fri" data-period="5" aria-pressed="false" aria-label="Friday Period 5" onclick="toggleTimetableCell(this)"><span class="text-xs font-bold">5</span><span class="tt-tick" aria-hidden="true">✓</span></button></td>
+                            <td class="p-0"><button type="button" class="tt-period-cell-btn" data-day="fri" data-period="6" aria-pressed="false" aria-label="Friday Period 6" onclick="toggleTimetableCell(this)"><span class="text-xs font-bold">6</span><span class="tt-tick" aria-hidden="true">✓</span></button></td>
+                            <td class="p-0"><button type="button" class="tt-period-cell-btn" data-day="fri" data-period="7" aria-pressed="false" aria-label="Friday Period 7" onclick="toggleTimetableCell(this)"><span class="text-xs font-bold">7</span><span class="tt-tick" aria-hidden="true">✓</span></button></td>
+                            <td class="p-0"><button type="button" class="tt-period-cell-btn" data-day="fri" data-period="8" aria-pressed="false" aria-label="Friday Period 8" onclick="toggleTimetableCell(this)"><span class="text-xs font-bold">8</span><span class="tt-tick" aria-hidden="true">✓</span></button></td>
+                        </tr>
+                        <!-- Saturday -->
+                        <tr>
+                            <th scope="row" class="bg-[#111829] text-slate-100 font-heading font-bold text-xs sm:text-sm tracking-wide py-2 px-2 text-center">Saturday</th>
+                            <td class="p-0"><button type="button" class="tt-period-cell-btn" data-day="sat" data-period="1" aria-pressed="false" aria-label="Saturday Period 1" onclick="toggleTimetableCell(this)"><span class="text-xs font-bold">1</span><span class="tt-tick" aria-hidden="true">✓</span></button></td>
+                            <td class="p-0"><button type="button" class="tt-period-cell-btn" data-day="sat" data-period="2" aria-pressed="false" aria-label="Saturday Period 2" onclick="toggleTimetableCell(this)"><span class="text-xs font-bold">2</span><span class="tt-tick" aria-hidden="true">✓</span></button></td>
+                            <td class="p-0"><button type="button" class="tt-period-cell-btn" data-day="sat" data-period="3" aria-pressed="false" aria-label="Saturday Period 3" onclick="toggleTimetableCell(this)"><span class="text-xs font-bold">3</span><span class="tt-tick" aria-hidden="true">✓</span></button></td>
+                            <td class="p-0"><button type="button" class="tt-period-cell-btn" data-day="sat" data-period="4" aria-pressed="false" aria-label="Saturday Period 4" onclick="toggleTimetableCell(this)"><span class="text-xs font-bold">4</span><span class="tt-tick" aria-hidden="true">✓</span></button></td>
+                            <td class="p-0"><button type="button" class="tt-period-cell-btn" data-day="sat" data-period="5" aria-pressed="false" aria-label="Saturday Period 5" onclick="toggleTimetableCell(this)"><span class="text-xs font-bold">5</span><span class="tt-tick" aria-hidden="true">✓</span></button></td>
+                            <td class="p-0"><button type="button" class="tt-period-cell-btn" data-day="sat" data-period="6" aria-pressed="false" aria-label="Saturday Period 6" onclick="toggleTimetableCell(this)"><span class="text-xs font-bold">6</span><span class="tt-tick" aria-hidden="true">✓</span></button></td>
+                            <td class="p-0"><button type="button" class="tt-period-cell-btn" data-day="sat" data-period="7" aria-pressed="false" aria-label="Saturday Period 7" onclick="toggleTimetableCell(this)"><span class="text-xs font-bold">7</span><span class="tt-tick" aria-hidden="true">✓</span></button></td>
+                            <td class="p-0"><button type="button" class="tt-period-cell-btn" data-day="sat" data-period="8" aria-pressed="false" aria-label="Saturday Period 8" onclick="toggleTimetableCell(this)"><span class="text-xs font-bold">8</span><span class="tt-tick" aria-hidden="true">✓</span></button></td>
+                        </tr>
+                    </tbody>
+                </table>
+            </div>
+
+            <!-- Footer Actions -->
+            <div class="flex flex-col sm:flex-row items-center justify-between gap-3 px-5 sm:px-7 py-4 border-t border-slate-800 bg-[#0f1629]">
+                <span id="timetableSelectedCount" class="text-xs font-medium text-slate-400">0 periods selected</span>
+                <div class="flex items-center gap-2.5 w-full sm:w-auto">
+                    <button
+                        type="button"
+                        id="btnCancelTimetable"
+                        onclick="closeTimetableModal()"
+                        class="flex-1 sm:flex-initial py-2.5 px-5 rounded-xl border border-slate-700 text-slate-300 hover:bg-slate-800 font-bold text-xs sm:text-sm transition-all cursor-pointer"
+                    >
+                        Cancel
+                    </button>
+                    <button
+                        type="button"
+                        id="btnSaveTimetable"
+                        onclick="saveTimetable()"
+                        class="flex-1 sm:flex-initial py-2.5 px-6 rounded-xl bg-gradient-to-r from-brand-600 to-indigo-600 hover:from-brand-700 hover:to-indigo-700 text-white font-bold text-xs sm:text-sm shadow-md hover:shadow-lg transition-all cursor-pointer flex items-center justify-center gap-2"
+                    >
+                        <i data-lucide="check" class="w-4 h-4"></i>
+                        <span id="btnSaveTimetableText">Save Timetable</span>
+                    </button>
+                </div>
+            </div>
+        </div>
+    </dialog>
+
     <!-- ==================== TOAST NOTIFICATION BANNER ==================== -->
     <div id="toastBox" class="fixed bottom-6 left-1/2 -translate-x-1/2 z-50 transform translate-y-24 opacity-0 transition-all duration-300 pointer-events-none">
         <div class="px-5 py-3 rounded-2xl bg-slate-900/95 dark:bg-white/95 text-white dark:text-slate-900 text-xs font-semibold shadow-2xl backdrop-blur-xl border border-white/10 dark:border-slate-200 flex items-center gap-2.5">
@@ -1553,6 +1853,254 @@
                 closeProfileDropdown();
             }
         });
+
+        /* ================= TIMETABLE MODAL & GRID LOGIC ================= */
+        const TIMETABLE_API_URL = "{% url 'profile_timetable_api' %}";
+        const TIMETABLE_DAYS = ['mon', 'tues', 'wed', 'thurs', 'fri', 'sat'];
+        const timetableState = {
+            mon: new Set(),
+            tues: new Set(),
+            wed: new Set(),
+            thurs: new Set(),
+            fri: new Set(),
+            sat: new Set(),
+        };
+        let isSavingTimetable = false;
+        let isLoadingTimetable = false;
+
+        function getTimetableCsrfToken() {
+            const tokenInput = document.querySelector('input[name="csrfmiddlewaretoken"]');
+            if (tokenInput && tokenInput.value) return tokenInput.value;
+            const match = document.cookie.match(/(?:^|;\s*)csrftoken=([^;]+)/);
+            return match ? decodeURIComponent(match[1]) : '';
+        }
+
+        function resetTimetableState() {
+            for (const day of TIMETABLE_DAYS) {
+                timetableState[day].clear();
+            }
+            syncTimetableGridUI();
+        }
+
+        function applyTimetableData(data) {
+            for (const day of TIMETABLE_DAYS) {
+                timetableState[day].clear();
+                const list = Array.isArray(data && data[day]) ? data[day] : [];
+                for (const p of list) {
+                    const num = Number(p);
+                    if (Number.isInteger(num) && num >= 1 && num <= 8) {
+                        timetableState[day].add(num);
+                    }
+                }
+            }
+            syncTimetableGridUI();
+        }
+
+        function syncTimetableGridUI() {
+            let total = 0;
+            document.querySelectorAll('#timetableGridBody .tt-period-cell-btn').forEach((btn) => {
+                const day = btn.dataset.day;
+                const period = parseInt(btn.dataset.period, 10);
+                const selected = Boolean(timetableState[day] && timetableState[day].has(period));
+                btn.classList.toggle('is-selected', selected);
+                btn.setAttribute('aria-pressed', selected ? 'true' : 'false');
+                if (selected) total += 1;
+            });
+            const countEl = document.getElementById('timetableSelectedCount');
+            if (countEl) {
+                countEl.textContent = `${total} period${total === 1 ? '' : 's'} selected`;
+            }
+        }
+
+        function setTimetableBanner(message, type) {
+            const banner = document.getElementById('timetableStatusBanner');
+            if (!banner) return;
+            if (!message) {
+                banner.classList.add('hidden');
+                banner.textContent = '';
+                return;
+            }
+            banner.classList.remove('hidden', 'bg-rose-500/15', 'border-rose-500/40', 'text-rose-200', 'bg-brand-500/15', 'border-brand-500/40', 'text-brand-200');
+            if (type === 'error') {
+                banner.classList.add('bg-rose-500/15', 'border-rose-500/40', 'text-rose-200');
+            } else {
+                banner.classList.add('bg-brand-500/15', 'border-brand-500/40', 'text-brand-200');
+            }
+            banner.textContent = message;
+        }
+
+        function updateTimetableSaveButtonState(disabled, label) {
+            const saveBtn = document.getElementById('btnSaveTimetable');
+            const saveText = document.getElementById('btnSaveTimetableText');
+            if (saveBtn) {
+                saveBtn.disabled = disabled;
+                saveBtn.classList.toggle('opacity-50', disabled);
+                saveBtn.classList.toggle('cursor-not-allowed', disabled);
+            }
+            if (saveText && label) {
+                saveText.textContent = label;
+            }
+        }
+
+        async function openTimetableModal() {
+            const dialog = document.getElementById('timetableModal');
+            const actionBtn = document.getElementById('btnTimetableAction');
+            const modeBadge = document.getElementById('timetableModeBadge');
+            if (!dialog) return;
+
+            const hasTimetable = actionBtn && actionBtn.dataset.hasTimetable === 'true';
+            if (modeBadge) {
+                modeBadge.textContent = hasTimetable ? 'Edit Timetable' : 'Add Timetable';
+            }
+
+            setTimetableBanner('');
+            resetTimetableState();
+            updateTimetableSaveButtonState(false, 'Save Timetable');
+
+            if (typeof dialog.showModal === 'function') {
+                if (!dialog.open) dialog.showModal();
+            } else {
+                dialog.setAttribute('open', '');
+            }
+            if (typeof lucide !== 'undefined') lucide.createIcons();
+
+            if (!hasTimetable) {
+                return;
+            }
+
+            isLoadingTimetable = true;
+            setTimetableBanner('Loading your saved timetable...', 'info');
+            updateTimetableSaveButtonState(true, 'Loading...');
+
+            try {
+                const resp = await fetch(TIMETABLE_API_URL, {
+                    method: 'GET',
+                    headers: { 'Accept': 'application/json' },
+                    credentials: 'same-origin',
+                });
+                const result = await resp.json();
+                if (!resp.ok || !result.success) {
+                    throw new Error(result.error || 'Failed to load existing timetable.');
+                }
+                setTimetableBanner('');
+                if (result.has_timetable && result.timetable) {
+                    applyTimetableData(result.timetable);
+                }
+                updateTimetableSaveButtonState(false, 'Save Timetable');
+            } catch (err) {
+                setTimetableBanner(err.message || 'Unable to load saved timetable from MongoDB.', 'error');
+                updateTimetableSaveButtonState(true, 'Save Timetable');
+            } finally {
+                isLoadingTimetable = false;
+            }
+        }
+
+        function closeTimetableModal() {
+            if (isSavingTimetable) return;
+            const dialog = document.getElementById('timetableModal');
+            setTimetableBanner('');
+            resetTimetableState();
+            if (dialog) {
+                if (typeof dialog.close === 'function' && dialog.open) {
+                    dialog.close();
+                } else {
+                    dialog.removeAttribute('open');
+                }
+            }
+        }
+
+        function toggleTimetableCell(btn) {
+            if (isSavingTimetable || isLoadingTimetable || !btn) return;
+            const day = btn.dataset.day;
+            const period = parseInt(btn.dataset.period, 10);
+            if (!timetableState[day] || !Number.isInteger(period)) return;
+
+            if (timetableState[day].has(period)) {
+                timetableState[day].delete(period);
+            } else {
+                timetableState[day].add(period);
+            }
+            syncTimetableGridUI();
+        }
+
+        function buildTimetablePayload() {
+            const payload = {};
+            for (const day of TIMETABLE_DAYS) {
+                payload[day] = Array.from(timetableState[day]).sort((a, b) => a - b);
+            }
+            return payload;
+        }
+
+        async function saveTimetable() {
+            if (isSavingTimetable || isLoadingTimetable) return;
+            const payload = buildTimetablePayload();
+
+            isSavingTimetable = true;
+            setTimetableBanner('');
+            updateTimetableSaveButtonState(true, 'Saving...');
+
+            try {
+                const resp = await fetch(TIMETABLE_API_URL, {
+                    method: 'POST',
+                    headers: {
+                        'Content-Type': 'application/json',
+                        'Accept': 'application/json',
+                        'X-CSRFToken': getTimetableCsrfToken(),
+                    },
+                    credentials: 'same-origin',
+                    body: JSON.stringify(payload),
+                });
+                const result = await resp.json();
+                if (!resp.ok || !result.success) {
+                    throw new Error(result.error || 'Failed to save timetable.');
+                }
+
+                const actionBtn = document.getElementById('btnTimetableAction');
+                const actionText = document.getElementById('btnTimetableActionText');
+                if (actionBtn) actionBtn.dataset.hasTimetable = 'true';
+                if (actionText) actionText.textContent = 'Edit Timetable';
+
+                isSavingTimetable = false;
+                closeTimetableModal();
+                showToast(result.message || 'Timetable saved successfully.');
+            } catch (err) {
+                isSavingTimetable = false;
+                updateTimetableSaveButtonState(false, 'Save Timetable');
+                setTimetableBanner(err.message || 'Failed to save timetable. Please try again.', 'error');
+                showToast(err.message || 'Failed to save timetable.');
+            }
+        }
+
+        (function initTimetableDialogListeners() {
+            const dialog = document.getElementById('timetableModal');
+            if (!dialog) return;
+
+            dialog.addEventListener('cancel', (event) => {
+                if (isSavingTimetable) {
+                    event.preventDefault();
+                    return;
+                }
+                setTimetableBanner('');
+                resetTimetableState();
+            });
+
+            // Fallback light-dismiss for browsers without <dialog closedby> support (e.g., Safari)
+            if (!('closedBy' in HTMLDialogElement.prototype)) {
+                dialog.addEventListener('click', (event) => {
+                    if (event.target !== dialog || isSavingTimetable) return;
+                    const rect = dialog.getBoundingClientRect();
+                    const isInside = (
+                        rect.top <= event.clientY &&
+                        event.clientY <= rect.top + rect.height &&
+                        rect.left <= event.clientX &&
+                        event.clientX <= rect.left + rect.width
+                    );
+                    if (!isInside) {
+                        closeTimetableModal();
+                    }
+                });
+            }
+        })();
     </script>
 </body>
 </html>
