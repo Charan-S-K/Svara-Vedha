@@ -1,5 +1,5 @@
 <!DOCTYPE html>
-<html lang="en">
+<html lang="en" class="dark">
 <head>
     {% load static %}
     <meta charset="UTF-8">
@@ -8,7 +8,7 @@
 
     <link rel="preconnect" href="https://fonts.googleapis.com">
     <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
-    <link href="https://fonts.googleapis.com/css2?family=Inter:wght@300;400;500;600;700;800&family=Outfit:wght@400;500;600;700;800&family=Fira+Code:wght@400;500&display=swap" rel="stylesheet">
+    <link href="https://fonts.googleapis.com/css2?family=Inter:wght@300;400;500;600;700;800&family=Outfit:wght@400;500;600;700;800&family=Fira+Code:wght@400;500;600&display=swap" rel="stylesheet">
 
     <script src="https://cdn.tailwindcss.com"></script>
     <script src="https://unpkg.com/lucide@latest" crossorigin="anonymous"></script>
@@ -24,13 +24,25 @@
                         mono: ['Fira Code', 'monospace'],
                     },
                     colors: {
+                        sv: {
+                            bg: '#0D0C12',
+                            surface: '#15131D',
+                            elevated: '#1B1825',
+                            primary: '#D8B8FF',
+                            secondary: '#A78BFA',
+                            text: '#F7F3FA',
+                            muted: '#AAA2B5',
+                            border: '#30283A',
+                        },
                         brand: {
                             50: '#f5f3ff',
                             100: '#ede9fe',
-                            500: '#8b5cf6',
+                            300: '#D8B8FF',
+                            400: '#c084fc',
+                            500: '#A78BFA',
                             600: '#7c3aed',
                             700: '#6d28d9',
-                            900: '#090b1e',
+                            900: '#0D0C12',
                         },
                         tealAccent: {
                             500: '#3aa395',
@@ -57,6 +69,17 @@
     </script>
 
     <style>
+        :root {
+            --background: #0D0C12;
+            --surface: #15131D;
+            --surface-elevated: #1B1825;
+            --primary: #D8B8FF;
+            --secondary: #A78BFA;
+            --text-primary: #F7F3FA;
+            --text-secondary: #AAA2B5;
+            --border: #30283A;
+        }
+
         body {
             font-family: 'Inter', -apple-system, BlinkMacSystemFont, sans-serif;
             transition: background-color 0.3s ease, color 0.3s ease;
@@ -64,104 +87,58 @@
         .font-heading {
             font-family: 'Outfit', sans-serif;
         }
+        .font-mono {
+            font-family: 'Fira Code', monospace;
+        }
+
         .glass-card {
-            background: rgba(255, 255, 255, 0.95);
+            background: rgba(255, 255, 255, 0.96);
             backdrop-filter: blur(24px);
             -webkit-backdrop-filter: blur(24px);
-            border: 1px solid rgba(226, 232, 240, 0.85);
-            box-shadow: 0 16px 36px -12px rgba(99, 102, 241, 0.08), 0 4px 12px -2px rgba(15, 23, 42, 0.03);
+            border: 1px solid rgba(226, 232, 240, 0.9);
+            box-shadow: 0 16px 36px -12px rgba(99, 102, 241, 0.08);
             transition: all 0.25s cubic-bezier(0.16, 1, 0.3, 1);
         }
         html.dark .glass-card {
-            background: rgba(15, 23, 42, 0.88);
-            border-color: rgba(51, 65, 85, 0.7);
-            box-shadow: 0 20px 40px -15px rgba(0, 0, 0, 0.5);
-            color: #f8fafc;
+            background: var(--surface);
+            border-color: var(--border);
+            box-shadow: 0 20px 48px -18px rgba(0, 0, 0, 0.65);
+            color: var(--text-primary);
         }
         .mentee-row-card:hover {
             transform: translateY(-2px);
             box-shadow: 0 20px 40px -14px rgba(124, 58, 237, 0.16), 0 6px 16px -4px rgba(15, 23, 42, 0.06);
         }
         html.dark .mentee-row-card:hover {
-            border-color: rgba(139, 92, 246, 0.45);
-            box-shadow: 0 20px 40px -14px rgba(0, 0, 0, 0.75);
+            border-color: rgba(216, 184, 255, 0.45);
+            box-shadow: 0 24px 48px -16px rgba(0, 0, 0, 0.8);
         }
 
-        /* Left Dock Animations matching Profile & Dashboard */
-        @keyframes navDockFloat {
-            0%, 100% {
-                transform: translateY(0px);
-                box-shadow: 0 10px 25px -5px rgba(99, 102, 241, 0.12), inset 0 0 0 1.5px rgba(255, 255, 255, 0.95);
-            }
-            50% {
-                transform: translateY(-5px);
-                box-shadow: 0 18px 32px -8px rgba(99, 102, 241, 0.22), inset 0 0 0 1.5px rgba(255, 255, 255, 1);
-            }
+        .top-nav-link {
+            position: relative;
+            transition: color 0.2s ease;
         }
-        .animate-dock-levitate {
-            animation: navDockFloat 4.8s ease-in-out infinite;
-        }
-        .dock-glass {
-            backdrop-filter: blur(20px);
-            -webkit-backdrop-filter: blur(20px);
-        }
-        html.dark .dock-glass {
-            background: rgba(15, 23, 42, 0.88);
-            border-color: rgba(51, 65, 85, 0.8);
-        }
-        @keyframes activeAura {
-            0%, 100% {
-                box-shadow: 0 4px 16px -2px rgba(124, 58, 237, 0.65), 0 0 0 0 rgba(167, 139, 250, 0.4);
-            }
-            50% {
-                box-shadow: 0 6px 22px -1px rgba(124, 58, 237, 0.85), 0 0 0 5px rgba(167, 139, 250, 0);
-            }
-        }
-        .active-nav-pill {
-            animation: activeAura 2.4s ease-in-out infinite;
-        }
-        .nav-btn { position: relative; }
-        .nav-tooltip {
-            position: absolute;
-            left: calc(100% + 14px);
-            top: 50%;
-            transform: translateY(-50%) translateX(-8px) scale(0.92);
-            opacity: 0;
-            visibility: hidden;
-            pointer-events: none;
-            white-space: nowrap;
-            z-index: 9999;
-            transition: all 0.22s cubic-bezier(0.16, 1, 0.3, 1);
-            background: #0f172a;
-            color: #ffffff;
-            font-size: 11px;
-            font-weight: 700;
-            padding: 6px 12px;
-            border-radius: 10px;
-            box-shadow: 0 10px 25px -5px rgba(0, 0, 0, 0.35), 0 0 0 1px rgba(255, 255, 255, 0.12);
-        }
-        html.dark .nav-tooltip {
-            background: #f8fafc;
-            color: #0f172a;
-        }
-        .nav-tooltip::before {
+        .top-nav-link::after {
             content: '';
             position: absolute;
-            right: 100%;
-            top: 50%;
-            transform: translateY(-50%);
-            border-width: 5px;
-            border-style: solid;
-            border-color: transparent #0f172a transparent transparent;
+            left: 0;
+            bottom: -4px;
+            width: 0;
+            height: 1.5px;
+            background: var(--primary);
+            transition: width 0.25s ease;
         }
-        html.dark .nav-tooltip::before {
-            border-color: transparent #f8fafc transparent transparent;
+        .top-nav-link:hover::after,
+        .top-nav-link.active::after {
+            width: 100%;
         }
-        .nav-btn:hover .nav-tooltip,
-        .nav-btn:focus-within .nav-tooltip {
-            opacity: 1;
-            visibility: visible;
-            transform: translateY(-50%) translateX(0px) scale(1);
+
+        .btn-lavender-glow {
+            box-shadow: 0 6px 24px -6px rgba(216, 184, 255, 0.35);
+            transition: all 0.2s cubic-bezier(0.16, 1, 0.3, 1);
+        }
+        .btn-lavender-glow:hover {
+            box-shadow: 0 10px 30px -4px rgba(216, 184, 255, 0.5);
         }
 
         /* Native Dialog Top-Layer & Scroll Containment */
@@ -175,7 +152,7 @@
             color: inherit;
         }
         dialog.mentee-dialog::backdrop {
-            background: rgba(2, 6, 23, 0.7);
+            background: rgba(13, 12, 18, 0.8);
             backdrop-filter: blur(8px);
             -webkit-backdrop-filter: blur(8px);
             overflow: hidden;
@@ -183,148 +160,119 @@
         }
     </style>
 </head>
-<body class="min-h-screen bg-[#f3f5fa] dark:bg-[#090b1e] text-slate-900 dark:text-slate-100 flex flex-col font-sans antialiased overflow-x-hidden selection:bg-purple-500 selection:text-white transition-colors duration-300">
+<body class="min-h-screen bg-slate-50 dark:bg-[#0D0C12] text-slate-900 dark:text-[#F7F3FA] flex flex-col font-sans antialiased overflow-x-hidden selection:bg-[#D8B8FF] selection:text-[#0D0C12] transition-colors duration-300">
 
     <!-- Ambient Glowing Background Orbs -->
     <div class="fixed inset-0 pointer-events-none overflow-hidden z-0">
-        <div class="absolute -top-24 -left-20 w-[520px] h-[520px] bg-gradient-to-br from-indigo-500/15 via-purple-600/10 to-transparent dark:from-indigo-600/25 dark:via-purple-700/15 rounded-full filter blur-[95px]"></div>
-        <div class="absolute top-10 -right-24 w-[480px] h-[480px] bg-gradient-to-bl from-teal-400/15 via-cyan-500/10 to-transparent dark:from-teal-500/20 dark:via-cyan-600/10 rounded-full filter blur-[90px]"></div>
-        <div class="absolute -bottom-24 left-1/4 w-[420px] h-[420px] bg-gradient-to-tr from-fuchsia-600/10 via-purple-600/5 to-transparent dark:from-fuchsia-600/20 dark:via-purple-600/10 rounded-full filter blur-[85px]"></div>
+        <div class="absolute -top-32 right-1/4 w-[560px] h-[560px] bg-[#A78BFA]/10 rounded-full filter blur-[140px]"></div>
+        <div class="absolute bottom-0 -left-32 w-[460px] h-[460px] bg-[#D8B8FF]/5 rounded-full filter blur-[130px]"></div>
     </div>
 
     <!-- CSRF Token for JSON POST Actions -->
     <form id="menteeCsrfForm" class="hidden">{% csrf_token %}</form>
 
     <!-- ==================== TOP FULL-WIDTH HEADER ==================== -->
-    <header class="w-full bg-white/85 dark:bg-[#090b1e]/85 backdrop-blur-xl border-b border-slate-200/80 dark:border-slate-800 sticky top-0 z-30 transition-colors">
-        <div class="max-w-7xl mx-auto px-4 sm:px-6 lg:px-8 py-3.5 flex items-center justify-between">
-            <a href="{% url 'dashboard' %}" class="flex items-center gap-3.5 group cursor-pointer" title="Back to Dashboard">
-                <img
-                    id="brandLogoImg"
-                    src="{% static 'images/logo-symbol.png' %}"
-                    alt="SVARAABHAVA Logo Symbol"
-                    class="h-9 w-auto drop-shadow-[0_0_16px_rgba(45,212,191,0.45)] object-contain transition-transform group-hover:scale-105"
-                />
-                <div class="flex flex-col">
-                    <span class="text-xl sm:text-2xl font-extrabold tracking-[0.16em] text-slate-900 dark:text-white leading-none">
-                        SVARAABHAVA
-                    </span>
-                    <span class="text-[10px] font-semibold tracking-widest text-slate-400 dark:text-slate-500 uppercase mt-1">
-                        Speech Emotion AI
-                    </span>
+    <header class="w-full bg-white/90 dark:bg-[#0D0C12]/85 backdrop-blur-xl border-b border-slate-200 dark:border-[#30283A]/70 sticky top-0 z-30 transition-colors">
+        <div class="max-w-7xl mx-auto px-4 sm:px-6 lg:px-8 h-16 sm:h-[72px] flex items-center justify-between gap-4">
+
+            <!-- Left: SVARA-VEDHA Brand Icon & Wordmark -->
+            <a href="{% url 'dashboard' %}" class="flex items-center gap-3 group cursor-pointer flex-shrink-0" title="Back to Dashboard">
+                <div class="w-8 h-8 rounded-lg bg-[#D8B8FF] text-[#0D0C12] flex items-center justify-center shadow-[0_0_20px_rgba(216,184,255,0.35)] transition-transform group-hover:scale-105">
+                    <svg class="w-5 h-5" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round">
+                        <path d="M2 12h3l2.5-6 3 12 3-9 2.5 5 2-2h4"/>
+                    </svg>
                 </div>
+                <span class="font-mono text-sm sm:text-base font-semibold tracking-[0.2em] text-slate-900 dark:text-[#F7F3FA] leading-none">
+                    SVARA-VEDHA
+                </span>
             </a>
 
-            <div class="flex items-center gap-3 sm:gap-4">
+            <!-- Center: Horizontal Navigation Links -->
+            <nav class="hidden lg:flex items-center gap-7 xl:gap-9 text-[13px] font-medium whitespace-nowrap">
+                <a href="{% url 'dashboard' %}" class="top-nav-link text-slate-600 dark:text-[#AAA2B5] hover:text-slate-900 dark:hover:text-[#F7F3FA] transition-colors whitespace-nowrap">Home</a>
+                <a href="{% url 'profile' %}" class="top-nav-link text-slate-600 dark:text-[#AAA2B5] hover:text-slate-900 dark:hover:text-[#F7F3FA] transition-colors whitespace-nowrap">Profile</a>
+                <a href="{% url 'mentees_management' %}" class="top-nav-link active text-slate-900 dark:text-[#F7F3FA] whitespace-nowrap" aria-current="page">Mentees</a>
+                <a href="{% url 'voice_record' %}" class="top-nav-link text-slate-600 dark:text-[#AAA2B5] hover:text-slate-900 dark:hover:text-[#F7F3FA] transition-colors whitespace-nowrap">Voice Analysis</a>
+            </nav>
+
+            <!-- Right Header Actions -->
+            <div class="flex items-center gap-2.5 sm:gap-3.5">
+                <button type="button" onclick="toggleThemeQuick()" class="p-2 rounded-lg text-slate-500 dark:text-[#AAA2B5] hover:text-slate-900 dark:hover:text-[#F7F3FA] hover:bg-slate-100 dark:hover:bg-[#1B1825] border border-transparent dark:hover:border-[#30283A] transition-all cursor-pointer" title="Toggle Theme" aria-label="Toggle Theme">
+                    <i data-lucide="sun-moon" class="w-4 h-4"></i>
+                </button>
+
                 <div class="relative" id="profileDropdownContainer">
-                    <button id="profileDropdownTrigger" onclick="toggleProfileDropdown(event)" class="flex items-center gap-2.5 pl-1.5 pr-3 py-1.5 rounded-full bg-slate-100/90 hover:bg-slate-200/80 dark:bg-slate-800/80 dark:hover:bg-slate-700/80 border border-slate-200/80 dark:border-slate-700 cursor-pointer transition-all focus:outline-none focus:ring-2 focus:ring-brand-500/40">
-                        <div class="w-8 h-8 rounded-full bg-gradient-to-tr from-brand-600 via-indigo-600 to-teal-400 text-white font-bold text-xs flex items-center justify-center shadow-xs">
+                    <button id="profileDropdownTrigger" onclick="toggleProfileDropdown(event)" class="flex items-center gap-2.5 pl-1.5 pr-3 py-1 rounded-full bg-slate-100 dark:bg-[#15131D] hover:bg-slate-200 dark:hover:bg-[#1B1825] border border-slate-200 dark:border-[#30283A] cursor-pointer transition-all focus:outline-none focus:ring-2 focus:ring-[#A78BFA]/40">
+                        <div class="w-7 h-7 rounded-full bg-gradient-to-tr from-[#A78BFA] to-[#D8B8FF] text-[#0D0C12] font-bold text-xs flex items-center justify-center">
                             <span>{% if request.user.is_authenticated %}{{ request.user.first_name|first|default:request.user.username|first|upper }}{% else %}T{% endif %}</span>
                         </div>
                         <div class="flex flex-col text-left">
-                            <span class="font-semibold text-xs sm:text-sm text-slate-800 dark:text-slate-200 leading-tight">
+                            <span class="font-semibold text-xs text-slate-900 dark:text-[#F7F3FA] leading-tight">
                                 {{ teacher_name|default:request.user.username }}
                             </span>
-                            <span class="text-[9px] text-brand-600 dark:text-brand-500 font-bold tracking-wider uppercase">Mentor Portal</span>
+                            <span class="text-[9px] text-purple-600 dark:text-[#D8B8FF] font-bold tracking-wider uppercase">Mentor Portal</span>
                         </div>
-                        <i data-lucide="chevron-down" id="profileChevron" class="w-4 h-4 text-slate-400 ml-0.5 transition-transform duration-200"></i>
+                        <i data-lucide="chevron-down" id="profileChevron" class="w-3.5 h-3.5 text-slate-400 dark:text-[#AAA2B5] ml-0.5 transition-transform duration-200"></i>
                     </button>
 
-                    <div id="profileDropdownMenu" class="hidden absolute right-0 mt-2.5 w-64 rounded-2xl bg-white/95 dark:bg-slate-900/95 backdrop-blur-2xl border border-slate-200/90 dark:border-slate-700/90 shadow-2xl z-50 overflow-hidden transform opacity-0 scale-95 transition-all duration-200 origin-top-right">
+                    <div id="profileDropdownMenu" class="hidden absolute right-0 mt-2.5 w-64 rounded-2xl bg-white/95 dark:bg-[#15131D]/95 backdrop-blur-2xl border border-slate-200 dark:border-[#30283A] shadow-2xl z-50 overflow-hidden transform opacity-0 scale-95 transition-all duration-200 origin-top-right">
                         <div class="p-2 space-y-1">
-                            <a href="{% url 'dashboard' %}" class="w-full flex items-center gap-3 px-3.5 py-2.5 rounded-xl text-xs font-semibold text-slate-700 dark:text-slate-200 hover:bg-brand-50 dark:hover:bg-brand-900/30 hover:text-brand-600 dark:hover:text-brand-400 transition-colors">
-                                <div class="w-7 h-7 rounded-lg bg-slate-100 dark:bg-slate-800 flex items-center justify-center"><i data-lucide="home" class="w-4 h-4"></i></div>
+                            <a href="{% url 'dashboard' %}" class="w-full flex items-center gap-3 px-3 py-2.5 rounded-xl text-xs font-semibold text-slate-700 dark:text-[#F7F3FA] hover:bg-slate-100 dark:hover:bg-[#1B1825] transition-colors">
+                                <div class="w-7 h-7 rounded-lg bg-slate-100 dark:bg-[#1B1825] border border-slate-200 dark:border-[#30283A] text-slate-500 dark:text-[#D8B8FF] flex items-center justify-center"><i data-lucide="home" class="w-3.5 h-3.5"></i></div>
                                 <span>Dashboard</span>
                             </a>
-                            <a href="{% url 'profile' %}" class="w-full flex items-center gap-3 px-3.5 py-2.5 rounded-xl text-xs font-semibold text-slate-700 dark:text-slate-200 hover:bg-brand-50 dark:hover:bg-brand-900/30 hover:text-brand-600 dark:hover:text-brand-400 transition-colors">
-                                <div class="w-7 h-7 rounded-lg bg-slate-100 dark:bg-slate-800 flex items-center justify-center"><i data-lucide="user" class="w-4 h-4"></i></div>
+                            <a href="{% url 'profile' %}" class="w-full flex items-center gap-3 px-3 py-2.5 rounded-xl text-xs font-semibold text-slate-700 dark:text-[#F7F3FA] hover:bg-slate-100 dark:hover:bg-[#1B1825] transition-colors">
+                                <div class="w-7 h-7 rounded-lg bg-slate-100 dark:bg-[#1B1825] border border-slate-200 dark:border-[#30283A] text-slate-500 dark:text-[#D8B8FF] flex items-center justify-center"><i data-lucide="user" class="w-3.5 h-3.5"></i></div>
                                 <span>Profile</span>
                             </a>
-                            <div class="w-full flex items-center gap-3 px-3.5 py-2.5 rounded-xl text-xs font-semibold bg-brand-50/80 dark:bg-brand-900/30 text-brand-600 dark:text-brand-400">
-                                <div class="w-7 h-7 rounded-lg bg-brand-100 dark:bg-brand-900/60 flex items-center justify-center"><i data-lucide="users" class="w-4 h-4"></i></div>
+                            <div class="w-full flex items-center gap-3 px-3 py-2.5 rounded-xl text-xs font-semibold bg-purple-50 dark:bg-[#1B1825] text-purple-700 dark:text-[#D8B8FF] border border-transparent dark:border-[#30283A]">
+                                <div class="w-7 h-7 rounded-lg bg-purple-100 dark:bg-[#D8B8FF]/15 text-purple-600 dark:text-[#D8B8FF] flex items-center justify-center"><i data-lucide="users" class="w-3.5 h-3.5"></i></div>
                                 <span>Mentee Management</span>
                             </div>
                         </div>
-                        <div class="h-px bg-slate-100 dark:bg-slate-800/80 my-0.5"></div>
+                        <div class="h-px bg-slate-100 dark:bg-[#30283A] my-0.5"></div>
                         <div class="p-2">
                             <form method="POST" action="{% url 'logout' %}" class="m-0 p-0 w-full">
                                 {% csrf_token %}
-                                <button type="submit" class="w-full flex items-center gap-3 px-3.5 py-2.5 rounded-xl text-xs font-semibold text-rose-600 dark:text-rose-400 hover:bg-rose-50 dark:hover:bg-rose-950/40 transition-colors cursor-pointer text-left">
-                                    <div class="w-7 h-7 rounded-lg bg-rose-50 dark:bg-rose-950/40 flex items-center justify-center"><i data-lucide="log-out" class="w-4 h-4"></i></div>
+                                <button type="submit" class="w-full flex items-center gap-3 px-3 py-2.5 rounded-xl text-xs font-semibold text-rose-600 dark:text-rose-400 hover:bg-rose-50 dark:hover:bg-rose-950/40 transition-colors cursor-pointer text-left">
+                                    <div class="w-7 h-7 rounded-lg bg-rose-50 dark:bg-rose-950/40 border border-rose-200 dark:border-rose-900/40 flex items-center justify-center"><i data-lucide="log-out" class="w-3.5 h-3.5"></i></div>
                                     <span>Log Out</span>
                                 </button>
                             </form>
                         </div>
                     </div>
                 </div>
+
+                <!-- Mobile Nav Toggle -->
+                <button type="button" onclick="toggleMobileNav()" class="lg:hidden p-2 rounded-lg bg-slate-100 dark:bg-[#15131D] border border-slate-200 dark:border-[#30283A] text-slate-900 dark:text-[#F7F3FA]" aria-label="Toggle Menu">
+                    <i data-lucide="menu" class="w-4 h-4"></i>
+                </button>
             </div>
+        </div>
+
+        <!-- Mobile Collapsible Navigation Bar -->
+        <div id="mobileNavBar" class="hidden lg:hidden border-t border-slate-200 dark:border-[#30283A]/70 bg-white/95 dark:bg-[#15131D]/95 px-4 py-3 space-y-1.5 text-xs font-medium">
+            <a href="{% url 'dashboard' %}" class="block px-3 py-2 rounded-lg text-slate-600 dark:text-[#AAA2B5] hover:text-slate-900 dark:hover:text-[#F7F3FA] hover:bg-slate-100 dark:hover:bg-[#1B1825]">Home</a>
+            <a href="{% url 'profile' %}" class="block px-3 py-2 rounded-lg text-slate-600 dark:text-[#AAA2B5] hover:text-slate-900 dark:hover:text-[#F7F3FA] hover:bg-slate-100 dark:hover:bg-[#1B1825]">Profile</a>
+            <a href="{% url 'mentees_management' %}" class="block px-3 py-2 rounded-lg bg-purple-50 dark:bg-[#1B1825] text-purple-700 dark:text-[#D8B8FF]" aria-current="page">Mentees</a>
+            <a href="{% url 'voice_record' %}" class="block px-3 py-2 rounded-lg text-slate-600 dark:text-[#AAA2B5] hover:text-slate-900 dark:hover:text-[#F7F3FA] hover:bg-slate-100 dark:hover:bg-[#1B1825]">Voice Analysis</a>
         </div>
     </header>
 
-    <!-- ==================== LEFT VERTICAL DOCK ==================== -->
-    <aside class="w-full md:w-auto flex md:flex-col items-center justify-center z-20 md:fixed md:left-5 lg:md:left-7 md:top-1/2 md:-translate-y-1/2 mb-4 md:mb-0 px-4 md:px-0 mt-4 md:mt-0">
-        <nav id="navDock" class="dock-glass animate-dock-levitate bg-white/95 dark:bg-slate-900/95 p-2 sm:p-2.5 rounded-2xl md:rounded-[26px] border border-slate-200/80 dark:border-slate-700/80 flex md:flex-col items-center gap-2.5 sm:gap-3.5 shadow-xl w-full md:w-16 justify-around md:justify-start">
-            <div class="relative nav-btn group">
-                <a href="{% url 'dashboard' %}" class="nav-item-btn w-10 h-10 sm:w-11 sm:h-11 rounded-xl sm:rounded-2xl text-slate-400 hover:text-slate-800 dark:hover:text-slate-100 hover:bg-slate-100 dark:hover:bg-slate-800 flex items-center justify-center transition-all duration-300 transform group-hover:scale-110 active:scale-95 cursor-pointer" aria-label="Dashboard">
-                    <i data-lucide="home" class="w-5 h-5"></i>
-                </a>
-                <div class="nav-tooltip">Dashboard</div>
-            </div>
-
-            <div class="relative nav-btn group">
-                <a href="{% url 'profile' %}" class="nav-item-btn w-10 h-10 sm:w-11 sm:h-11 rounded-xl sm:rounded-2xl text-slate-400 hover:text-slate-800 dark:hover:text-slate-100 hover:bg-slate-100 dark:hover:bg-slate-800 flex items-center justify-center transition-all duration-300 transform group-hover:scale-110 active:scale-95 cursor-pointer" aria-label="Profile">
-                    <i data-lucide="user" class="w-5 h-5"></i>
-                </a>
-                <div class="nav-tooltip">Profile</div>
-            </div>
-
-            <div class="relative nav-btn group">
-                <a href="{% url 'voice_record' %}" class="nav-item-btn w-10 h-10 sm:w-11 sm:h-11 rounded-xl sm:rounded-2xl text-slate-400 hover:text-brand-600 dark:hover:text-brand-400 hover:bg-brand-50/60 dark:hover:bg-slate-800 flex items-center justify-center transition-all duration-300 transform group-hover:scale-110 active:scale-95 cursor-pointer" aria-label="Voice Analysis">
-                    <i data-lucide="mic" class="w-5 h-5 text-brand-600 dark:text-brand-400"></i>
-                </a>
-                <div class="nav-tooltip">Voice Analysis</div>
-            </div>
-
-            <div class="relative nav-btn group">
-                <button type="button" class="nav-item-btn w-10 h-10 sm:w-11 sm:h-11 rounded-xl sm:rounded-2xl bg-gradient-to-tr from-brand-600 to-indigo-600 text-white flex items-center justify-center active-nav-pill transition-all transform group-hover:scale-110 cursor-default" aria-label="Mentees (Active)">
-                    <i data-lucide="users" class="w-5 h-5"></i>
-                </button>
-                <span class="active-dot absolute -right-1 top-1/2 -translate-y-1/2 w-1.5 h-1.5 rounded-full bg-brand-600 hidden md:block"></span>
-                <div class="nav-tooltip">Mentee Management (Active)</div>
-            </div>
-
-            <div class="w-6 h-px md:w-8 md:h-px bg-slate-200/80 dark:bg-slate-700 my-0.5"></div>
-
-            <div class="relative nav-btn group">
-                <button type="button" onclick="switchTheme('light')" class="nav-item-btn w-10 h-10 sm:w-11 sm:h-11 rounded-xl sm:rounded-2xl text-amber-500 hover:bg-amber-50 dark:hover:bg-slate-800 flex items-center justify-center transition-all active:scale-95 cursor-pointer" aria-label="Light Theme">
-                    <i data-lucide="sun" class="w-5 h-5"></i>
-                </button>
-                <div class="nav-tooltip">Light Theme</div>
-            </div>
-
-            <div class="relative nav-btn group">
-                <button type="button" onclick="switchTheme('dark')" class="nav-item-btn w-10 h-10 sm:w-11 sm:h-11 rounded-xl sm:rounded-2xl text-brand-600 dark:text-brand-400 hover:bg-brand-50 dark:hover:bg-slate-800 flex items-center justify-center transition-all active:scale-95 cursor-pointer" aria-label="Dark Theme">
-                    <i data-lucide="moon" class="w-5 h-5"></i>
-                </button>
-                <div class="nav-tooltip">Dark Theme</div>
-            </div>
-        </nav>
-    </aside>
-
     <!-- ==================== MAIN MENTEE MANAGEMENT WORKSPACE ==================== -->
-    <main class="flex-1 w-full max-w-6xl mx-auto px-4 sm:px-6 lg:px-10 md:pl-24 py-6 sm:py-8 relative z-10">
+    <main class="flex-1 w-full max-w-6xl mx-auto px-4 sm:px-6 lg:px-8 py-6 sm:py-8 relative z-10">
 
         <!-- Page Heading + Add Mentee Integration Button -->
-        <div class="glass-card rounded-3xl p-5 sm:p-7 mb-6 flex flex-col sm:flex-row sm:items-center sm:justify-between gap-4">
-            <div class="min-w-0">
-                <div class="inline-flex items-center gap-2 px-3 py-1 rounded-full bg-brand-50 dark:bg-brand-950/60 border border-brand-200/70 dark:border-brand-800/60 text-brand-700 dark:text-brand-300 text-[11px] font-bold uppercase tracking-wider mb-2">
-                    <i data-lucide="graduation-cap" class="w-3.5 h-3.5"></i>
-                    <span>Mentor Workspace</span>
+        <div class="relative w-full mb-6 pb-6 border-b border-slate-200 dark:border-[#30283A]/70 flex flex-col sm:flex-row sm:items-end sm:justify-between gap-4">
+            <div class="min-w-0 space-y-2">
+                <div class="inline-flex items-center gap-2 text-[11px] font-mono tracking-[0.18em] uppercase text-slate-500 dark:text-[#AAA2B5]">
+                    <span class="text-[#A78BFA] text-sm leading-none">&#9672;</span>
+                    <span>MENTOR WORKSPACE</span>
                 </div>
-                <h1 class="font-heading font-black text-2xl sm:text-3xl text-slate-900 dark:text-white tracking-tight">
+                <h1 class="font-heading font-extrabold text-3xl sm:text-4xl text-slate-900 dark:text-[#F7F3FA] tracking-tight leading-none">
                     Mentee Management
                 </h1>
-                <p id="menteeCountSubtitle" class="text-xs sm:text-sm text-slate-500 dark:text-slate-400 mt-1">
+                <p id="menteeCountSubtitle" class="text-xs sm:text-sm text-slate-500 dark:text-[#AAA2B5] mt-1">
                     Loading assigned mentees...
                 </p>
             </div>
@@ -335,7 +283,7 @@
                     id="btnAddMentee"
                     data-registration-url="{{ mentee_registration_url }}"
                     onclick="handleAddMenteeClick()"
-                    class="py-3 px-5 rounded-xl bg-gradient-to-r from-brand-600 to-indigo-600 hover:from-brand-700 hover:to-indigo-700 text-white font-bold text-xs sm:text-sm shadow-md hover:shadow-lg transition-all transform active:scale-[0.99] cursor-pointer flex items-center justify-center gap-2"
+                    class="py-3 px-5 rounded-xl bg-[#D8B8FF] hover:bg-[#c89eff] text-[#0D0C12] font-bold text-xs sm:text-sm btn-lavender-glow transition-all transform active:scale-[0.99] cursor-pointer flex items-center justify-center gap-2"
                 >
                     <i data-lucide="user-plus" class="w-4 h-4"></i>
                     <span>Add Mentee</span>
@@ -355,23 +303,23 @@
 
                 <!-- Search Input (Name or USN) -->
                 <div class="lg:col-span-4 min-w-0">
-                    <label for="menteeSearchInput" class="block text-[11px] font-bold uppercase tracking-wider text-slate-500 dark:text-slate-400 mb-1.5">
+                    <label for="menteeSearchInput" class="block text-[11px] font-mono font-bold uppercase tracking-wider text-slate-500 dark:text-[#AAA2B5] mb-1.5">
                         Search by Name or USN
                     </label>
                     <div class="relative">
-                        <i data-lucide="search" class="w-4 h-4 text-slate-400 absolute left-3.5 top-1/2 -translate-y-1/2 pointer-events-none"></i>
+                        <i data-lucide="search" class="w-4 h-4 text-slate-400 dark:text-[#AAA2B5] absolute left-3.5 top-1/2 -translate-y-1/2 pointer-events-none"></i>
                         <input
                             type="search"
                             id="menteeSearchInput"
                             placeholder="Search mentee name or USN..."
-                            class="w-full py-2.5 pl-10 pr-9 rounded-xl border border-slate-200 dark:border-slate-700 bg-white dark:bg-slate-800/80 text-xs sm:text-sm text-slate-800 dark:text-slate-100 placeholder:text-slate-400 focus:outline-none focus:ring-2 focus:ring-brand-500/40 focus:border-brand-500"
+                            class="w-full py-2.5 pl-10 pr-9 rounded-xl border border-slate-200 dark:border-[#30283A] bg-white dark:bg-[#1B1825] text-xs sm:text-sm text-slate-800 dark:text-[#F7F3FA] placeholder:text-slate-400 dark:placeholder:text-[#AAA2B5]/60 focus:outline-none focus:ring-2 focus:ring-[#A78BFA]/40 focus:border-[#A78BFA]"
                         >
                         <button
                             type="button"
                             id="btnClearSearch"
                             onclick="clearSearchOnly()"
                             aria-label="Clear search"
-                            class="hidden absolute right-2.5 top-1/2 -translate-y-1/2 w-6 h-6 rounded-full hover:bg-slate-200/70 dark:hover:bg-slate-700 text-slate-400 hover:text-slate-700 dark:hover:text-slate-200 flex items-center justify-center cursor-pointer"
+                            class="hidden absolute right-2.5 top-1/2 -translate-y-1/2 w-6 h-6 rounded-full hover:bg-slate-200/70 dark:hover:bg-[#30283A] text-slate-400 hover:text-slate-700 dark:hover:text-[#F7F3FA] flex items-center justify-center cursor-pointer"
                         >
                             <i data-lucide="x" class="w-3.5 h-3.5"></i>
                         </button>
@@ -380,10 +328,10 @@
 
                 <!-- Sort Control -->
                 <div class="sm:col-span-1 lg:col-span-2 min-w-0">
-                    <label for="menteeSortOrder" class="block text-[11px] font-bold uppercase tracking-wider text-slate-500 dark:text-slate-400 mb-1.5">
+                    <label for="menteeSortOrder" class="block text-[11px] font-mono font-bold uppercase tracking-wider text-slate-500 dark:text-[#AAA2B5] mb-1.5">
                         Sort by Name
                     </label>
-                    <select id="menteeSortOrder" class="w-full py-2.5 px-3 rounded-xl border border-slate-200 dark:border-slate-700 bg-white dark:bg-slate-800/80 text-xs sm:text-sm font-medium text-slate-800 dark:text-slate-100 focus:outline-none focus:ring-2 focus:ring-brand-500/40">
+                    <select id="menteeSortOrder" class="w-full py-2.5 px-3 rounded-xl border border-slate-200 dark:border-[#30283A] bg-white dark:bg-[#1B1825] text-xs sm:text-sm font-medium text-slate-800 dark:text-[#F7F3FA] focus:outline-none focus:ring-2 focus:ring-[#A78BFA]/40">
                         <option value="asc" selected>Ascending (A–Z)</option>
                         <option value="desc">Descending (Z–A)</option>
                     </select>
@@ -391,20 +339,20 @@
 
                 <!-- Academic Year Filter -->
                 <div class="lg:col-span-2 min-w-0">
-                    <label for="menteeYearFilter" class="block text-[11px] font-bold uppercase tracking-wider text-slate-500 dark:text-slate-400 mb-1.5">
+                    <label for="menteeYearFilter" class="block text-[11px] font-mono font-bold uppercase tracking-wider text-slate-500 dark:text-[#AAA2B5] mb-1.5">
                         Current Year
                     </label>
-                    <select id="menteeYearFilter" class="w-full py-2.5 px-3 rounded-xl border border-slate-200 dark:border-slate-700 bg-white dark:bg-slate-800/80 text-xs sm:text-sm font-medium text-slate-800 dark:text-slate-100 focus:outline-none focus:ring-2 focus:ring-brand-500/40">
+                    <select id="menteeYearFilter" class="w-full py-2.5 px-3 rounded-xl border border-slate-200 dark:border-[#30283A] bg-white dark:bg-[#1B1825] text-xs sm:text-sm font-medium text-slate-800 dark:text-[#F7F3FA] focus:outline-none focus:ring-2 focus:ring-[#A78BFA]/40">
                         <option value="">All Years</option>
                     </select>
                 </div>
 
                 <!-- Backlog Filter -->
                 <div class="lg:col-span-2 min-w-0">
-                    <label for="menteeBacklogFilter" class="block text-[11px] font-bold uppercase tracking-wider text-slate-500 dark:text-slate-400 mb-1.5">
+                    <label for="menteeBacklogFilter" class="block text-[11px] font-mono font-bold uppercase tracking-wider text-slate-500 dark:text-[#AAA2B5] mb-1.5">
                         Backlog Status
                     </label>
-                    <select id="menteeBacklogFilter" class="w-full py-2.5 px-3 rounded-xl border border-slate-200 dark:border-slate-700 bg-white dark:bg-slate-800/80 text-xs sm:text-sm font-medium text-slate-800 dark:text-slate-100 focus:outline-none focus:ring-2 focus:ring-brand-500/40">
+                    <select id="menteeBacklogFilter" class="w-full py-2.5 px-3 rounded-xl border border-slate-200 dark:border-[#30283A] bg-white dark:bg-[#1B1825] text-xs sm:text-sm font-medium text-slate-800 dark:text-[#F7F3FA] focus:outline-none focus:ring-2 focus:ring-[#A78BFA]/40">
                         <option value="">All Students</option>
                         <option value="with_backlogs">With Backlogs</option>
                         <option value="no_backlogs">No Backlogs</option>
@@ -413,10 +361,10 @@
 
                 <!-- Attendance Shortage Filter -->
                 <div class="lg:col-span-2 min-w-0">
-                    <label for="menteeAttendanceFilter" class="block text-[11px] font-bold uppercase tracking-wider text-slate-500 dark:text-slate-400 mb-1.5">
+                    <label for="menteeAttendanceFilter" class="block text-[11px] font-mono font-bold uppercase tracking-wider text-slate-500 dark:text-[#AAA2B5] mb-1.5">
                         Attendance
                     </label>
-                    <select id="menteeAttendanceFilter" class="w-full py-2.5 px-3 rounded-xl border border-slate-200 dark:border-slate-700 bg-white dark:bg-slate-800/80 text-xs sm:text-sm font-medium text-slate-800 dark:text-slate-100 focus:outline-none focus:ring-2 focus:ring-brand-500/40">
+                    <select id="menteeAttendanceFilter" class="w-full py-2.5 px-3 rounded-xl border border-slate-200 dark:border-[#30283A] bg-white dark:bg-[#1B1825] text-xs sm:text-sm font-medium text-slate-800 dark:text-[#F7F3FA] focus:outline-none focus:ring-2 focus:ring-[#A78BFA]/40">
                         <option value="">All Attendance</option>
                         <option value="shortage">Shortage (&lt; {{ attendance_threshold|floatformat:0 }}%)</option>
                         <option value="sufficient">Sufficient (&ge; {{ attendance_threshold|floatformat:0 }}%)</option>
@@ -426,15 +374,15 @@
             </div>
 
             <!-- Active Filter Summary & Reset -->
-            <div class="mt-3 pt-3 border-t border-slate-100 dark:border-slate-800/80 flex flex-wrap items-center justify-between gap-2 text-xs">
-                <span id="activeFilterSummary" class="text-slate-500 dark:text-slate-400">
+            <div class="mt-3 pt-3 border-t border-slate-100 dark:border-[#30283A] flex flex-wrap items-center justify-between gap-2 text-xs">
+                <span id="activeFilterSummary" class="text-slate-500 dark:text-[#AAA2B5]">
                     Showing all assigned mentees sorted A–Z
                 </span>
                 <button
                     type="button"
                     id="btnResetAllFilters"
                     onclick="resetAllFilters()"
-                    class="hidden text-xs font-bold text-brand-600 dark:text-brand-400 hover:underline cursor-pointer"
+                    class="hidden text-xs font-bold text-purple-600 dark:text-[#D8B8FF] hover:underline cursor-pointer"
                 >
                     Reset all filters
                 </button>
@@ -447,20 +395,20 @@
 
             <!-- Empty State -->
             <div id="menteeEmptyState" class="hidden glass-card rounded-3xl p-10 text-center">
-                <div class="w-14 h-14 mx-auto rounded-2xl bg-brand-50 dark:bg-brand-950/60 text-brand-600 dark:text-brand-400 flex items-center justify-center mb-4">
+                <div class="w-14 h-14 mx-auto rounded-2xl bg-purple-50 dark:bg-[#1B1825] border border-purple-200/70 dark:border-[#30283A] text-purple-600 dark:text-[#D8B8FF] flex items-center justify-center mb-4">
                     <i data-lucide="users" class="w-7 h-7"></i>
                 </div>
-                <h2 id="menteeEmptyTitle" class="font-heading font-bold text-lg text-slate-900 dark:text-white">
+                <h2 id="menteeEmptyTitle" class="font-heading font-bold text-lg text-slate-900 dark:text-[#F7F3FA]">
                     No Mentees Found
                 </h2>
-                <p id="menteeEmptyDesc" class="text-xs sm:text-sm text-slate-500 dark:text-slate-400 max-w-md mx-auto mt-1.5">
+                <p id="menteeEmptyDesc" class="text-xs sm:text-sm text-slate-500 dark:text-[#AAA2B5] max-w-md mx-auto mt-1.5">
                     No mentees are currently assigned to your mentor account.
                 </p>
                 <button
                     type="button"
                     id="btnEmptyResetFilters"
                     onclick="resetAllFilters()"
-                    class="hidden mt-4 py-2 px-4 rounded-xl bg-brand-600 hover:bg-brand-700 text-white text-xs font-bold cursor-pointer"
+                    class="hidden mt-4 py-2 px-4 rounded-xl bg-[#D8B8FF] hover:bg-[#c89eff] text-[#0D0C12] text-xs font-bold cursor-pointer"
                 >
                     Clear Search &amp; Filters
                 </button>
@@ -471,94 +419,94 @@
 
     <!-- ==================== DIALOG 1: OPTIONS / FULL MENTEE DETAILS & EMAIL ==================== -->
     <dialog id="menteeOptionsModal" closedby="any" aria-labelledby="optionsModalTitle" class="mentee-dialog max-w-2xl">
-        <div class="w-full rounded-3xl glass-card border border-slate-200 dark:border-slate-700 shadow-2xl overflow-hidden animate-slide-up">
-            <div class="px-6 py-4 border-b border-slate-100 dark:border-slate-800 flex items-center justify-between bg-slate-50/70 dark:bg-slate-800/50">
+        <div class="w-full rounded-3xl bg-white dark:bg-[#15131D] border border-slate-200 dark:border-[#30283A] shadow-2xl overflow-hidden animate-slide-up">
+            <div class="px-6 py-4 border-b border-slate-100 dark:border-[#30283A] flex items-center justify-between bg-slate-50/70 dark:bg-[#1B1825]/80">
                 <div class="flex items-center gap-3 min-w-0">
-                    <div class="w-9 h-9 rounded-xl bg-brand-100 dark:bg-brand-900/50 text-brand-600 dark:text-brand-400 flex items-center justify-center flex-shrink-0">
+                    <div class="w-9 h-9 rounded-xl bg-purple-50 dark:bg-[#D8B8FF]/15 border border-purple-200/70 dark:border-[#30283A] text-purple-600 dark:text-[#D8B8FF] flex items-center justify-center flex-shrink-0">
                         <i data-lucide="id-card" class="w-5 h-5"></i>
                     </div>
                     <div class="min-w-0">
-                        <h1 id="optionsModalTitle" class="font-heading font-bold text-base sm:text-lg text-slate-900 dark:text-white truncate">Mentee Details</h1>
-                        <p id="optionsModalSubtitle" class="text-xs text-slate-500 dark:text-slate-400 truncate">Student Profile &amp; Contact Information</p>
+                        <h1 id="optionsModalTitle" class="font-heading font-bold text-base sm:text-lg text-slate-900 dark:text-[#F7F3FA] truncate">Mentee Details</h1>
+                        <p id="optionsModalSubtitle" class="text-xs text-slate-500 dark:text-[#AAA2B5] truncate">Student Profile &amp; Contact Information</p>
                     </div>
                 </div>
-                <button type="button" onclick="closeDialog('menteeOptionsModal')" aria-label="Close Details" class="w-8 h-8 rounded-full hover:bg-slate-200/70 dark:hover:bg-slate-700 flex items-center justify-center text-slate-400 hover:text-slate-700 dark:hover:text-slate-200 cursor-pointer">
+                <button type="button" onclick="closeDialog('menteeOptionsModal')" aria-label="Close Details" class="w-8 h-8 rounded-full hover:bg-slate-200/70 dark:hover:bg-[#30283A] flex items-center justify-center text-slate-400 hover:text-slate-700 dark:hover:text-[#F7F3FA] cursor-pointer">
                     <i data-lucide="x" class="w-5 h-5"></i>
                 </button>
             </div>
 
             <div class="p-6 space-y-5 max-h-[75vh] overflow-y-auto">
                 <!-- Identity Header with Photo -->
-                <div class="flex flex-col sm:flex-row items-center gap-4 p-4 rounded-2xl bg-slate-50/80 dark:bg-slate-800/40 border border-slate-200/70 dark:border-slate-700/60">
-                    <div class="w-20 h-20 rounded-2xl overflow-hidden bg-gradient-to-tr from-brand-600 to-indigo-600 text-white font-heading font-extrabold text-2xl flex items-center justify-center flex-shrink-0 shadow-md">
+                <div class="flex flex-col sm:flex-row items-center gap-4 p-4 rounded-2xl bg-slate-50/80 dark:bg-[#1B1825] border border-slate-200/70 dark:border-[#30283A]">
+                    <div class="w-20 h-20 rounded-2xl overflow-hidden bg-gradient-to-tr from-[#A78BFA] to-[#D8B8FF] text-[#0D0C12] font-heading font-extrabold text-2xl flex items-center justify-center flex-shrink-0 shadow-md">
                         <img id="detailPhotoImg" src="" alt="Mentee Profile Photo" class="hidden w-full h-full object-cover">
                         <span id="detailPhotoFallback">S</span>
                     </div>
                     <div class="flex-1 min-w-0 text-center sm:text-left">
-                        <h2 id="detailFullName" class="font-heading font-extrabold text-lg sm:text-xl text-slate-900 dark:text-white truncate">—</h2>
-                        <p id="detailUsn" class="font-mono text-xs font-semibold text-brand-600 dark:text-brand-400 mt-0.5">—</p>
+                        <h2 id="detailFullName" class="font-heading font-extrabold text-lg sm:text-xl text-slate-900 dark:text-[#F7F3FA] truncate">—</h2>
+                        <p id="detailUsn" class="font-mono text-xs font-semibold text-purple-600 dark:text-[#D8B8FF] mt-0.5">—</p>
                         <div class="flex flex-wrap items-center justify-center sm:justify-start gap-2 mt-2">
-                            <span id="detailYearBadge" class="text-[11px] font-bold px-2.5 py-0.5 rounded-full bg-slate-200/80 dark:bg-slate-700 text-slate-700 dark:text-slate-200">Year: —</span>
-                            <span id="detailBacklogBadge" class="text-[11px] font-bold px-2.5 py-0.5 rounded-full bg-slate-200/80 dark:bg-slate-700 text-slate-700 dark:text-slate-200">Backlogs: —</span>
+                            <span id="detailYearBadge" class="text-[11px] font-bold px-2.5 py-0.5 rounded-full bg-slate-200/80 dark:bg-[#0D0C12] border border-transparent dark:border-[#30283A] text-slate-700 dark:text-[#F7F3FA]">Year: —</span>
+                            <span id="detailBacklogBadge" class="text-[11px] font-bold px-2.5 py-0.5 rounded-full bg-slate-200/80 dark:bg-[#0D0C12] border border-transparent dark:border-[#30283A] text-slate-700 dark:text-[#F7F3FA]">Backlogs: —</span>
                         </div>
                     </div>
                 </div>
 
                 <!-- Required Personal Details Grid -->
                 <div class="grid grid-cols-1 sm:grid-cols-2 gap-3">
-                    <div class="p-3.5 rounded-xl bg-slate-50/80 dark:bg-slate-800/40 border border-slate-200/70 dark:border-slate-700/60 min-w-0">
-                        <span class="block text-[10px] font-bold uppercase tracking-wider text-slate-400">Email Address</span>
-                        <span id="detailEmail" class="block text-xs sm:text-sm font-semibold text-slate-900 dark:text-white mt-0.5 break-all">—</span>
+                    <div class="p-3.5 rounded-xl bg-slate-50/80 dark:bg-[#1B1825] border border-slate-200/70 dark:border-[#30283A] min-w-0">
+                        <span class="block text-[10px] font-mono font-bold uppercase tracking-wider text-slate-400 dark:text-[#AAA2B5]">Email Address</span>
+                        <span id="detailEmail" class="block text-xs sm:text-sm font-semibold text-slate-900 dark:text-[#F7F3FA] mt-0.5 break-all">—</span>
                     </div>
-                    <div class="p-3.5 rounded-xl bg-slate-50/80 dark:bg-slate-800/40 border border-slate-200/70 dark:border-slate-700/60 min-w-0">
-                        <span class="block text-[10px] font-bold uppercase tracking-wider text-slate-400">Mobile Number</span>
-                        <span id="detailPhone" class="block text-xs sm:text-sm font-semibold text-slate-900 dark:text-white mt-0.5">—</span>
+                    <div class="p-3.5 rounded-xl bg-slate-50/80 dark:bg-[#1B1825] border border-slate-200/70 dark:border-[#30283A] min-w-0">
+                        <span class="block text-[10px] font-mono font-bold uppercase tracking-wider text-slate-400 dark:text-[#AAA2B5]">Mobile Number</span>
+                        <span id="detailPhone" class="block text-xs sm:text-sm font-semibold text-slate-900 dark:text-[#F7F3FA] mt-0.5">—</span>
                     </div>
-                    <div class="p-3.5 rounded-xl bg-slate-50/80 dark:bg-slate-800/40 border border-slate-200/70 dark:border-slate-700/60 min-w-0">
-                        <span class="block text-[10px] font-bold uppercase tracking-wider text-slate-400">USN</span>
-                        <span id="detailUsnField" class="block text-xs sm:text-sm font-mono font-semibold text-slate-900 dark:text-white mt-0.5">—</span>
+                    <div class="p-3.5 rounded-xl bg-slate-50/80 dark:bg-[#1B1825] border border-slate-200/70 dark:border-[#30283A] min-w-0">
+                        <span class="block text-[10px] font-mono font-bold uppercase tracking-wider text-slate-400 dark:text-[#AAA2B5]">USN</span>
+                        <span id="detailUsnField" class="block text-xs sm:text-sm font-mono font-semibold text-slate-900 dark:text-[#F7F3FA] mt-0.5">—</span>
                     </div>
-                    <div class="p-3.5 rounded-xl bg-slate-50/80 dark:bg-slate-800/40 border border-slate-200/70 dark:border-slate-700/60 min-w-0">
-                        <span class="block text-[10px] font-bold uppercase tracking-wider text-slate-400">Attendance</span>
-                        <span id="detailAttendance" class="block text-xs sm:text-sm font-semibold text-slate-900 dark:text-white mt-0.5">—</span>
+                    <div class="p-3.5 rounded-xl bg-slate-50/80 dark:bg-[#1B1825] border border-slate-200/70 dark:border-[#30283A] min-w-0">
+                        <span class="block text-[10px] font-mono font-bold uppercase tracking-wider text-slate-400 dark:text-[#AAA2B5]">Attendance</span>
+                        <span id="detailAttendance" class="block text-xs sm:text-sm font-semibold text-slate-900 dark:text-[#F7F3FA] mt-0.5">—</span>
                     </div>
-                    <div class="sm:col-span-2 p-3.5 rounded-xl bg-slate-50/80 dark:bg-slate-800/40 border border-slate-200/70 dark:border-slate-700/60 min-w-0">
-                        <span class="block text-[10px] font-bold uppercase tracking-wider text-slate-400">Residential Address</span>
-                        <span id="detailAddress" class="block text-xs sm:text-sm font-semibold text-slate-900 dark:text-white mt-0.5">—</span>
+                    <div class="sm:col-span-2 p-3.5 rounded-xl bg-slate-50/80 dark:bg-[#1B1825] border border-slate-200/70 dark:border-[#30283A] min-w-0">
+                        <span class="block text-[10px] font-mono font-bold uppercase tracking-wider text-slate-400 dark:text-[#AAA2B5]">Residential Address</span>
+                        <span id="detailAddress" class="block text-xs sm:text-sm font-semibold text-slate-900 dark:text-[#F7F3FA] mt-0.5">—</span>
                     </div>
                 </div>
 
                 <!-- Cached LeetCode Breakdown & Manual Refresh -->
-                <div class="p-4 rounded-2xl bg-slate-50/80 dark:bg-slate-800/40 border border-slate-200/70 dark:border-slate-700/60">
+                <div class="p-4 rounded-2xl bg-slate-50/80 dark:bg-[#1B1825] border border-slate-200/70 dark:border-[#30283A]">
                     <div class="flex flex-wrap items-center justify-between gap-2 mb-3">
                         <div>
-                            <h3 class="text-xs font-bold uppercase tracking-wider text-slate-500 dark:text-slate-400">Cached LeetCode Statistics</h3>
-                            <p id="detailLeetCodeMeta" class="text-[11px] text-slate-400 mt-0.5">Username: —</p>
+                            <h3 class="text-xs font-mono font-bold uppercase tracking-wider text-slate-500 dark:text-[#AAA2B5]">Cached LeetCode Statistics</h3>
+                            <p id="detailLeetCodeMeta" class="text-[11px] text-slate-400 dark:text-[#AAA2B5] mt-0.5">Username: —</p>
                         </div>
                         <button
                             type="button"
                             id="btnRefreshLeetCode"
                             onclick="handleManualLeetCodeRefresh()"
-                            class="py-1.5 px-3 rounded-lg border border-slate-200 dark:border-slate-700 hover:bg-slate-100 dark:hover:bg-slate-700 text-xs font-bold text-slate-700 dark:text-slate-200 flex items-center gap-1.5 cursor-pointer"
+                            class="py-1.5 px-3 rounded-lg border border-slate-200 dark:border-[#30283A] bg-white dark:bg-[#0D0C12] hover:bg-slate-100 dark:hover:bg-[#30283A]/50 text-xs font-bold text-slate-700 dark:text-[#F7F3FA] flex items-center gap-1.5 cursor-pointer"
                         >
-                            <i data-lucide="refresh-cw" class="w-3.5 h-3.5"></i>
+                            <i data-lucide="refresh-cw" class="w-3.5 h-3.5 text-purple-600 dark:text-[#D8B8FF]"></i>
                             <span>Refresh Cache</span>
                         </button>
                     </div>
                     <div class="grid grid-cols-4 gap-2 text-center">
-                        <div class="p-2.5 rounded-xl bg-white dark:bg-slate-900/70 border border-slate-200/60 dark:border-slate-700/60">
-                            <span class="block text-[10px] font-bold text-slate-400 uppercase">Total</span>
-                            <span id="detailLcTotal" class="font-heading font-extrabold text-base text-slate-900 dark:text-white">—</span>
+                        <div class="p-2.5 rounded-xl bg-white dark:bg-[#0D0C12] border border-slate-200/60 dark:border-[#30283A]">
+                            <span class="block text-[10px] font-bold text-slate-400 dark:text-[#AAA2B5] uppercase">Total</span>
+                            <span id="detailLcTotal" class="font-heading font-extrabold text-base text-slate-900 dark:text-[#F7F3FA]">—</span>
                         </div>
-                        <div class="p-2.5 rounded-xl bg-white dark:bg-slate-900/70 border border-slate-200/60 dark:border-slate-700/60">
+                        <div class="p-2.5 rounded-xl bg-white dark:bg-[#0D0C12] border border-slate-200/60 dark:border-[#30283A]">
                             <span class="block text-[10px] font-bold text-emerald-500 uppercase">Easy</span>
                             <span id="detailLcEasy" class="font-heading font-extrabold text-base text-emerald-600 dark:text-emerald-400">—</span>
                         </div>
-                        <div class="p-2.5 rounded-xl bg-white dark:bg-slate-900/70 border border-slate-200/60 dark:border-slate-700/60">
+                        <div class="p-2.5 rounded-xl bg-white dark:bg-[#0D0C12] border border-slate-200/60 dark:border-[#30283A]">
                             <span class="block text-[10px] font-bold text-amber-500 uppercase">Medium</span>
                             <span id="detailLcMedium" class="font-heading font-extrabold text-base text-amber-600 dark:text-amber-400">—</span>
                         </div>
-                        <div class="p-2.5 rounded-xl bg-white dark:bg-slate-900/70 border border-slate-200/60 dark:border-slate-700/60">
+                        <div class="p-2.5 rounded-xl bg-white dark:bg-[#0D0C12] border border-slate-200/60 dark:border-[#30283A]">
                             <span class="block text-[10px] font-bold text-rose-500 uppercase">Hard</span>
                             <span id="detailLcHard" class="font-heading font-extrabold text-base text-rose-600 dark:text-rose-400">—</span>
                         </div>
@@ -566,13 +514,13 @@
                 </div>
 
                 <!-- Isolated Email Integration Point -->
-                <div class="p-4 rounded-2xl bg-brand-50/70 dark:bg-brand-950/30 border border-brand-200/70 dark:border-brand-800/60 flex flex-col sm:flex-row sm:items-center justify-between gap-3">
+                <div class="p-4 rounded-2xl bg-purple-50/70 dark:bg-[#D8B8FF]/10 border border-purple-200/70 dark:border-[#D8B8FF]/25 flex flex-col sm:flex-row sm:items-center justify-between gap-3">
                     <div class="min-w-0">
-                        <h3 class="text-xs font-bold text-slate-900 dark:text-white flex items-center gap-1.5">
-                            <i data-lucide="mail" class="w-4 h-4 text-brand-600 dark:text-brand-400"></i>
+                        <h3 class="text-xs font-bold text-slate-900 dark:text-[#F7F3FA] flex items-center gap-1.5">
+                            <i data-lucide="mail" class="w-4 h-4 text-purple-600 dark:text-[#D8B8FF]"></i>
                             <span>Email Mentee</span>
                         </h3>
-                        <p id="detailEmailRecipientLabel" class="text-xs text-slate-500 dark:text-slate-400 truncate mt-0.5">
+                        <p id="detailEmailRecipientLabel" class="text-xs text-slate-500 dark:text-[#AAA2B5] truncate mt-0.5">
                             Recipient: —
                         </p>
                     </div>
@@ -580,7 +528,7 @@
                         type="button"
                         id="btnSendMenteeEmail"
                         onclick="handleSendEmailIntegration()"
-                        class="py-2.5 px-4 rounded-xl bg-[#090b1e] hover:bg-slate-800 dark:bg-white dark:hover:bg-slate-100 text-white dark:text-slate-900 font-bold text-xs shadow-sm cursor-pointer flex items-center justify-center gap-2 flex-shrink-0"
+                        class="py-2.5 px-4 rounded-xl bg-[#D8B8FF] hover:bg-[#c89eff] text-[#0D0C12] font-bold text-xs btn-lavender-glow cursor-pointer flex items-center justify-center gap-2 flex-shrink-0"
                     >
                         <i data-lucide="send" class="w-3.5 h-3.5"></i>
                         <span>Send Email</span>
@@ -588,8 +536,8 @@
                 </div>
             </div>
 
-            <div class="px-6 py-4 border-t border-slate-100 dark:border-slate-800 flex justify-end">
-                <button type="button" onclick="closeDialog('menteeOptionsModal')" class="py-2.5 px-5 rounded-xl border border-slate-200 dark:border-slate-700 text-slate-600 dark:text-slate-300 hover:bg-slate-100 dark:hover:bg-slate-800 text-xs font-bold cursor-pointer">
+            <div class="px-6 py-4 border-t border-slate-100 dark:border-[#30283A] flex justify-end">
+                <button type="button" onclick="closeDialog('menteeOptionsModal')" class="py-2.5 px-5 rounded-xl border border-slate-200 dark:border-[#30283A] text-slate-600 dark:text-[#AAA2B5] hover:bg-slate-100 dark:hover:bg-[#1B1825] text-xs font-bold cursor-pointer">
                     Close
                 </button>
             </div>
@@ -598,23 +546,23 @@
 
     <!-- ==================== DIALOG 2: TRANSFER MENTEE INTEGRATION POINT ==================== -->
     <dialog id="menteeTransferModal" closedby="any" aria-labelledby="transferModalTitle" class="mentee-dialog max-w-md">
-        <div class="w-full rounded-3xl glass-card border border-slate-200 dark:border-slate-700 shadow-2xl p-6 animate-slide-up">
-            <div class="flex items-center justify-between pb-3 border-b border-slate-100 dark:border-slate-800">
+        <div class="w-full rounded-3xl bg-white dark:bg-[#15131D] border border-slate-200 dark:border-[#30283A] shadow-2xl p-6 animate-slide-up">
+            <div class="flex items-center justify-between pb-3 border-b border-slate-100 dark:border-[#30283A]">
                 <div class="flex items-center gap-2.5">
-                    <div class="w-9 h-9 rounded-xl bg-indigo-50 dark:bg-indigo-950/50 text-indigo-600 dark:text-indigo-400 flex items-center justify-center">
+                    <div class="w-9 h-9 rounded-xl bg-purple-50 dark:bg-[#1B1825] border border-purple-200/70 dark:border-[#30283A] text-purple-600 dark:text-[#D8B8FF] flex items-center justify-center">
                         <i data-lucide="arrow-left-right" class="w-5 h-5"></i>
                     </div>
-                    <h1 id="transferModalTitle" class="font-heading font-bold text-base sm:text-lg text-slate-900 dark:text-white">Transfer Mentee</h1>
+                    <h1 id="transferModalTitle" class="font-heading font-bold text-base sm:text-lg text-slate-900 dark:text-[#F7F3FA]">Transfer Mentee</h1>
                 </div>
-                <button type="button" onclick="closeDialog('menteeTransferModal')" aria-label="Close Transfer Dialog" class="w-8 h-8 rounded-full hover:bg-slate-100 dark:hover:bg-slate-800 flex items-center justify-center text-slate-400 cursor-pointer">
+                <button type="button" onclick="closeDialog('menteeTransferModal')" aria-label="Close Transfer Dialog" class="w-8 h-8 rounded-full hover:bg-slate-100 dark:hover:bg-[#1B1825] flex items-center justify-center text-slate-400 cursor-pointer">
                     <i data-lucide="x" class="w-5 h-5"></i>
                 </button>
             </div>
 
             <div class="py-5 space-y-3 text-xs sm:text-sm">
-                <div class="p-3.5 rounded-xl bg-slate-50 dark:bg-slate-800/50 border border-slate-200/70 dark:border-slate-700/60">
-                    <span class="block text-[10px] font-bold uppercase tracking-wider text-slate-400">Selected Mentee</span>
-                    <span id="transferMenteeIdentity" class="block font-bold text-slate-900 dark:text-white mt-0.5">—</span>
+                <div class="p-3.5 rounded-xl bg-slate-50 dark:bg-[#1B1825] border border-slate-200/70 dark:border-[#30283A]">
+                    <span class="block text-[10px] font-mono font-bold uppercase tracking-wider text-slate-400 dark:text-[#AAA2B5]">Selected Mentee</span>
+                    <span id="transferMenteeIdentity" class="block font-bold text-slate-900 dark:text-[#F7F3FA] mt-0.5">—</span>
                 </div>
                 <div id="transferIntegrationContainer" class="p-3.5 rounded-xl bg-amber-500/10 border border-amber-500/25 text-amber-800 dark:text-amber-200 text-xs leading-relaxed">
                     Mentor transfer integration point ready. Eligible teacher selection from the <code class="font-mono">users</code> collection and assignment update endpoint will be connected when the transfer specification is supplied.
@@ -622,7 +570,7 @@
             </div>
 
             <div class="flex justify-end gap-2.5">
-                <button type="button" onclick="closeDialog('menteeTransferModal')" autofocus class="py-2.5 px-5 rounded-xl border border-slate-200 dark:border-slate-700 text-slate-600 dark:text-slate-300 hover:bg-slate-100 dark:hover:bg-slate-800 text-xs font-bold cursor-pointer">
+                <button type="button" onclick="closeDialog('menteeTransferModal')" autofocus class="py-2.5 px-5 rounded-xl border border-slate-200 dark:border-[#30283A] text-slate-600 dark:text-[#AAA2B5] hover:bg-slate-100 dark:hover:bg-[#1B1825] text-xs font-bold cursor-pointer">
                     Close
                 </button>
             </div>
@@ -631,19 +579,19 @@
 
     <!-- ==================== DIALOG 3: DELETE MENTEE CONFIRMATION ==================== -->
     <dialog id="menteeDeleteModal" closedby="any" aria-labelledby="deleteMenteeModalTitle" class="mentee-dialog max-w-md">
-        <div class="w-full rounded-3xl glass-card border border-rose-200 dark:border-rose-900/60 shadow-2xl p-6 animate-slide-up">
-            <div class="w-12 h-12 mx-auto rounded-2xl bg-rose-50 dark:bg-rose-950/50 text-rose-600 dark:text-rose-400 flex items-center justify-center mb-3">
+        <div class="w-full rounded-3xl bg-white dark:bg-[#15131D] border border-rose-200 dark:border-rose-500/30 shadow-2xl p-6 animate-slide-up">
+            <div class="w-12 h-12 mx-auto rounded-2xl bg-rose-50 dark:bg-rose-500/10 border border-rose-200 dark:border-rose-500/30 text-rose-600 dark:text-rose-400 flex items-center justify-center mb-3">
                 <i data-lucide="trash-2" class="w-6 h-6"></i>
             </div>
-            <h1 id="deleteMenteeModalTitle" class="font-heading font-extrabold text-lg text-slate-900 dark:text-white text-center">
+            <h1 id="deleteMenteeModalTitle" class="font-heading font-extrabold text-lg text-slate-900 dark:text-[#F7F3FA] text-center">
                 Remove Mentee Assignment?
             </h1>
-            <p class="text-xs text-slate-500 dark:text-slate-400 text-center mt-2 leading-relaxed">
-                You are about to remove <strong id="deleteMenteeIdentity" class="text-slate-900 dark:text-white">—</strong> from your assigned mentee list. This removes only the mentee record and does not delete the student's user account.
+            <p class="text-xs text-slate-500 dark:text-[#AAA2B5] text-center mt-2 leading-relaxed">
+                You are about to remove <strong id="deleteMenteeIdentity" class="text-slate-900 dark:text-[#F7F3FA]">—</strong> from your assigned mentee list. This removes only the mentee record and does not delete the student's user account.
             </p>
             <div id="deleteMenteeError" class="hidden mt-3 p-2.5 rounded-xl bg-rose-500/15 border border-rose-500/30 text-rose-700 dark:text-rose-300 text-xs font-semibold"></div>
             <div class="flex items-center gap-2.5 mt-5">
-                <button type="button" id="btnCancelDeleteMentee" onclick="closeDialog('menteeDeleteModal')" autofocus class="flex-1 py-2.5 px-4 rounded-xl border border-slate-200 dark:border-slate-700 text-slate-700 dark:text-slate-300 hover:bg-slate-100 dark:hover:bg-slate-800 text-xs font-bold cursor-pointer">
+                <button type="button" id="btnCancelDeleteMentee" onclick="closeDialog('menteeDeleteModal')" autofocus class="flex-1 py-2.5 px-4 rounded-xl border border-slate-200 dark:border-[#30283A] text-slate-700 dark:text-[#F7F3FA] hover:bg-slate-100 dark:hover:bg-[#1B1825] text-xs font-bold cursor-pointer">
                     Cancel
                 </button>
                 <button type="button" id="btnConfirmDeleteMentee" onclick="confirmDeleteMentee()" class="flex-1 py-2.5 px-4 rounded-xl bg-rose-600 hover:bg-rose-700 text-white font-bold text-xs shadow-md cursor-pointer">
@@ -655,13 +603,13 @@
 
     <!-- ==================== DIALOG 4: ADD MENTEE QR CODE POPUP ==================== -->
     <dialog id="menteeQrModal" closedby="any" aria-labelledby="qrModalTitle" class="mentee-dialog max-w-sm">
-        <div class="w-full rounded-3xl glass-card border border-slate-200 dark:border-slate-700 shadow-2xl p-6 animate-slide-up">
-            <div class="flex items-start justify-between gap-3 pb-3 border-b border-slate-100 dark:border-slate-800">
+        <div class="w-full rounded-3xl bg-white dark:bg-[#15131D] border border-slate-200 dark:border-[#30283A] shadow-2xl p-6 animate-slide-up">
+            <div class="flex items-start justify-between gap-3 pb-3 border-b border-slate-100 dark:border-[#30283A]">
                 <div class="flex items-center gap-2.5 min-w-0">
-                    <div class="w-9 h-9 rounded-xl bg-brand-50 dark:bg-brand-950/60 text-brand-600 dark:text-brand-400 flex items-center justify-center flex-shrink-0">
+                    <div class="w-9 h-9 rounded-xl bg-purple-50 dark:bg-[#1B1825] border border-purple-200/70 dark:border-[#30283A] text-purple-600 dark:text-[#D8B8FF] flex items-center justify-center flex-shrink-0">
                         <i data-lucide="qr-code" class="w-5 h-5"></i>
                     </div>
-                    <h1 id="qrModalTitle" class="font-heading font-extrabold text-base sm:text-lg text-slate-900 dark:text-white leading-tight">
+                    <h1 id="qrModalTitle" class="font-heading font-extrabold text-base sm:text-lg text-slate-900 dark:text-[#F7F3FA] leading-tight">
                         Mentee Registration QR Code
                     </h1>
                 </div>
@@ -670,21 +618,21 @@
                     id="btnCloseQrModal"
                     onclick="closeDialog('menteeQrModal')"
                     aria-label="Close QR Code Popup"
-                    class="w-8 h-8 rounded-full hover:bg-slate-100 dark:hover:bg-slate-800 flex items-center justify-center text-slate-400 hover:text-slate-700 dark:hover:text-slate-200 cursor-pointer flex-shrink-0"
+                    class="w-8 h-8 rounded-full hover:bg-slate-100 dark:hover:bg-[#1B1825] flex items-center justify-center text-slate-400 hover:text-slate-700 dark:hover:text-[#F7F3FA] cursor-pointer flex-shrink-0"
                 >
                     <i data-lucide="x" class="w-5 h-5"></i>
                 </button>
             </div>
 
             <div class="pt-4 pb-2 text-center">
-                <p class="text-xs sm:text-sm text-slate-500 dark:text-slate-400 leading-relaxed mb-4">
+                <p class="text-xs sm:text-sm text-slate-500 dark:text-[#AAA2B5] leading-relaxed mb-4">
                     Scan this QR code to identify the teacher for mentee registration.
                 </p>
 
                 <!-- Loading Indicator -->
                 <div id="qrLoadingState" class="py-10 flex flex-col items-center justify-center gap-3">
-                    <div class="w-9 h-9 rounded-full border-3 border-brand-200 dark:border-brand-900 border-t-brand-600 dark:border-t-brand-400 animate-spin"></div>
-                    <span class="text-xs font-semibold text-slate-500 dark:text-slate-400">Generating QR code...</span>
+                    <div class="w-9 h-9 rounded-full border-3 border-purple-200 dark:border-[#30283A] border-t-purple-600 dark:border-t-[#D8B8FF] animate-spin"></div>
+                    <span class="text-xs font-semibold text-slate-500 dark:text-[#AAA2B5]">Generating QR code...</span>
                 </div>
 
                 <!-- Error Banner -->
@@ -707,7 +655,7 @@
                         type="button"
                         id="btnDownloadQr"
                         onclick="downloadMentorQrCode()"
-                        class="w-full py-3 px-4 rounded-xl bg-gradient-to-r from-brand-600 to-indigo-600 hover:from-brand-700 hover:to-indigo-700 text-white font-bold text-xs sm:text-sm shadow-md hover:shadow-lg transition-all cursor-pointer flex items-center justify-center gap-2"
+                        class="w-full py-3 px-4 rounded-xl bg-[#D8B8FF] hover:bg-[#c89eff] text-[#0D0C12] font-bold text-xs sm:text-sm btn-lavender-glow transition-all cursor-pointer flex items-center justify-center gap-2"
                     >
                         <i data-lucide="download" class="w-4 h-4"></i>
                         <span>Download QR Code</span>
@@ -719,8 +667,8 @@
 
     <!-- ==================== TOAST NOTIFICATION ==================== -->
     <div id="toastBox" class="fixed bottom-6 left-1/2 -translate-x-1/2 z-50 transform translate-y-24 opacity-0 transition-all duration-300 pointer-events-none">
-        <div class="px-5 py-3 rounded-2xl bg-slate-900/95 dark:bg-white/95 text-white dark:text-slate-900 text-xs font-semibold shadow-2xl backdrop-blur-xl border border-white/10 dark:border-slate-200 flex items-center gap-2.5">
-            <i data-lucide="info" class="w-4 h-4 text-brand-400 dark:text-brand-600 flex-shrink-0"></i>
+        <div class="px-5 py-3 rounded-2xl bg-slate-900/95 dark:bg-[#1B1825]/95 text-white dark:text-[#F7F3FA] text-xs font-semibold shadow-2xl backdrop-blur-xl border border-white/10 dark:border-[#30283A] flex items-center gap-2.5">
+            <i data-lucide="info" class="w-4 h-4 text-[#D8B8FF] flex-shrink-0"></i>
             <span id="toastMessage">Notification</span>
         </div>
     </div>
@@ -748,10 +696,10 @@
 
         document.addEventListener('DOMContentLoaded', () => {
             const savedTheme = localStorage.getItem('theme');
-            if (savedTheme === 'dark' || (!savedTheme && window.matchMedia('(prefers-color-scheme: dark)').matches)) {
-                document.documentElement.classList.add('dark');
-            } else {
+            if (savedTheme === 'light') {
                 document.documentElement.classList.remove('dark');
+            } else {
+                document.documentElement.classList.add('dark');
             }
 
             populateYearDropdown(INITIAL_DATA.available_years || []);
@@ -760,6 +708,16 @@
             setupDialogFallbacks();
             if (typeof lucide !== 'undefined') lucide.createIcons();
         });
+
+        function toggleMobileNav() {
+            const bar = document.getElementById('mobileNavBar');
+            if (bar) bar.classList.toggle('hidden');
+        }
+
+        function toggleThemeQuick() {
+            const isDark = document.documentElement.classList.contains('dark');
+            switchTheme(isDark ? 'light' : 'dark');
+        }
 
         function switchTheme(theme) {
             if (theme === 'dark') {
@@ -979,7 +937,7 @@
             left.className = 'flex items-center gap-3.5 min-w-0 lg:flex-1';
 
             const avatar = document.createElement('div');
-            avatar.className = 'w-11 h-11 rounded-xl bg-gradient-to-tr from-brand-600 to-indigo-600 text-white font-heading font-extrabold text-sm flex items-center justify-center flex-shrink-0 overflow-hidden shadow-sm';
+            avatar.className = 'w-11 h-11 rounded-xl bg-gradient-to-tr from-[#A78BFA] to-[#D8B8FF] text-[#0D0C12] font-heading font-extrabold text-sm flex items-center justify-center flex-shrink-0 overflow-hidden shadow-sm';
             if (mentee.photo) {
                 const img = document.createElement('img');
                 img.src = mentee.photo;
@@ -997,20 +955,20 @@
             identity.className = 'min-w-0 flex-1';
 
             const nameEl = document.createElement('h2');
-            nameEl.className = 'font-heading font-bold text-base text-slate-900 dark:text-white truncate';
+            nameEl.className = 'font-heading font-bold text-base text-slate-900 dark:text-[#F7F3FA] truncate';
             nameEl.textContent = mentee.name || 'Unnamed Mentee';
 
             const metaRow = document.createElement('div');
             metaRow.className = 'flex flex-wrap items-center gap-2 mt-1';
 
             const usnBadge = document.createElement('span');
-            usnBadge.className = 'font-mono text-[11px] font-semibold px-2 py-0.5 rounded-md bg-slate-100 dark:bg-slate-800 text-slate-700 dark:text-slate-300 border border-slate-200/70 dark:border-slate-700';
+            usnBadge.className = 'font-mono text-[11px] font-semibold px-2 py-0.5 rounded-md bg-slate-100 dark:bg-[#1B1825] text-slate-700 dark:text-[#F7F3FA] border border-slate-200/70 dark:border-[#30283A]';
             usnBadge.textContent = mentee.usn || 'NO USN';
             metaRow.appendChild(usnBadge);
 
             if (mentee.current_year_str) {
                 const yrBadge = document.createElement('span');
-                yrBadge.className = 'text-[11px] font-semibold px-2 py-0.5 rounded-md bg-brand-50 dark:bg-brand-950/60 text-brand-700 dark:text-brand-300';
+                yrBadge.className = 'text-[11px] font-semibold px-2 py-0.5 rounded-md bg-purple-50 dark:bg-[#D8B8FF]/15 text-purple-700 dark:text-[#D8B8FF]';
                 yrBadge.textContent = /^\d+$/.test(mentee.current_year_str) ? `Year ${mentee.current_year_str}` : mentee.current_year_str;
                 metaRow.appendChild(yrBadge);
             }
@@ -1032,26 +990,26 @@
             metrics.className = 'grid grid-cols-2 gap-3 sm:flex sm:items-center sm:gap-5 flex-shrink-0';
 
             const lcBox = document.createElement('div');
-            lcBox.className = 'px-3.5 py-2 rounded-xl bg-slate-50/90 dark:bg-slate-800/50 border border-slate-200/70 dark:border-slate-700/60 min-w-[130px]';
+            lcBox.className = 'px-3.5 py-2 rounded-xl bg-slate-50/90 dark:bg-[#1B1825] border border-slate-200/70 dark:border-[#30283A] min-w-[130px]';
             const lcLabel = document.createElement('span');
-            lcLabel.className = 'block text-[10px] font-bold uppercase tracking-wider text-slate-400';
+            lcLabel.className = 'block text-[10px] font-mono font-bold uppercase tracking-wider text-slate-400 dark:text-[#AAA2B5]';
             lcLabel.textContent = 'LeetCode Solved';
             const lcVal = document.createElement('span');
-            lcVal.className = 'block font-heading font-extrabold text-sm mt-0.5 text-slate-900 dark:text-white';
+            lcVal.className = 'block font-heading font-extrabold text-sm mt-0.5 text-slate-900 dark:text-[#F7F3FA]';
             const lc = mentee.leetcode_stats || {};
             if (lc.total_solved !== null && lc.total_solved !== undefined) {
                 lcVal.textContent = `${lc.total_solved} Solved`;
             } else {
-                lcVal.className = 'block font-semibold text-xs mt-0.5 text-slate-500 dark:text-slate-400';
+                lcVal.className = 'block font-semibold text-xs mt-0.5 text-slate-500 dark:text-[#AAA2B5]';
                 lcVal.textContent = lc.display || 'Unavailable';
             }
             lcBox.appendChild(lcLabel);
             lcBox.appendChild(lcVal);
 
             const attBox = document.createElement('div');
-            attBox.className = 'px-3.5 py-2 rounded-xl bg-slate-50/90 dark:bg-slate-800/50 border border-slate-200/70 dark:border-slate-700/60 min-w-[140px]';
+            attBox.className = 'px-3.5 py-2 rounded-xl bg-slate-50/90 dark:bg-[#1B1825] border border-slate-200/70 dark:border-[#30283A] min-w-[140px]';
             const attLabel = document.createElement('span');
-            attLabel.className = 'block text-[10px] font-bold uppercase tracking-wider text-slate-400';
+            attLabel.className = 'block text-[10px] font-mono font-bold uppercase tracking-wider text-slate-400 dark:text-[#AAA2B5]';
             attLabel.textContent = 'Attendance';
             const attVal = document.createElement('span');
             const att = mentee.attendance || {};
@@ -1062,7 +1020,7 @@
                 attVal.className = 'inline-flex items-center gap-1 font-heading font-extrabold text-sm mt-0.5 text-emerald-600 dark:text-emerald-400';
                 attVal.textContent = `${att.display}`;
             } else {
-                attVal.className = 'block font-semibold text-xs mt-0.5 text-slate-500 dark:text-slate-400';
+                attVal.className = 'block font-semibold text-xs mt-0.5 text-slate-500 dark:text-[#AAA2B5]';
                 attVal.textContent = att.display || 'No Data';
             }
             attBox.appendChild(attLabel);
@@ -1077,19 +1035,19 @@
 
             const btnOptions = document.createElement('button');
             btnOptions.type = 'button';
-            btnOptions.className = 'py-2 px-3.5 rounded-xl bg-[#090b1e] hover:bg-slate-800 dark:bg-white dark:hover:bg-slate-100 text-white dark:text-slate-900 font-bold text-xs shadow-xs transition-all cursor-pointer flex items-center gap-1.5';
+            btnOptions.className = 'py-2 px-3.5 rounded-xl bg-[#D8B8FF] hover:bg-[#c89eff] text-[#0D0C12] font-bold text-xs btn-lavender-glow transition-all cursor-pointer flex items-center gap-1.5';
             btnOptions.innerHTML = '<i data-lucide="sliders-horizontal" class="w-3.5 h-3.5"></i><span>Options</span>';
             btnOptions.onclick = () => openOptionsModal(mentee.id);
 
             const btnTransfer = document.createElement('button');
             btnTransfer.type = 'button';
-            btnTransfer.className = 'py-2 px-3.5 rounded-xl border border-slate-200 dark:border-slate-700 hover:bg-indigo-50 dark:hover:bg-indigo-950/40 text-slate-700 dark:text-slate-200 hover:text-indigo-600 dark:hover:text-indigo-400 font-bold text-xs transition-all cursor-pointer flex items-center gap-1.5';
+            btnTransfer.className = 'py-2 px-3.5 rounded-xl bg-white dark:bg-[#1B1825] border border-slate-200 dark:border-[#30283A] hover:border-[#A78BFA]/50 text-slate-700 dark:text-[#F7F3FA] hover:text-purple-600 dark:hover:text-[#D8B8FF] font-bold text-xs transition-all cursor-pointer flex items-center gap-1.5';
             btnTransfer.innerHTML = '<i data-lucide="arrow-left-right" class="w-3.5 h-3.5"></i><span>Transfer</span>';
             btnTransfer.onclick = () => openTransferModal(mentee);
 
             const btnDelete = document.createElement('button');
             btnDelete.type = 'button';
-            btnDelete.className = 'py-2 px-3.5 rounded-xl bg-rose-50 hover:bg-rose-600 dark:bg-rose-950/40 dark:hover:bg-rose-600 text-rose-600 dark:text-rose-400 hover:text-white font-bold text-xs border border-rose-200/70 dark:border-rose-900/50 transition-all cursor-pointer flex items-center gap-1.5';
+            btnDelete.className = 'py-2 px-3.5 rounded-xl bg-rose-50 hover:bg-rose-600 dark:bg-rose-500/10 dark:hover:bg-rose-600 text-rose-600 dark:text-rose-400 hover:text-white font-bold text-xs border border-rose-200/70 dark:border-rose-500/30 transition-all cursor-pointer flex items-center gap-1.5';
             btnDelete.innerHTML = '<i data-lucide="trash-2" class="w-3.5 h-3.5"></i><span>Delete</span>';
             btnDelete.onclick = () => openDeleteModal(mentee);
 
