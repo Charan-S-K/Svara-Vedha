@@ -1,11 +1,13 @@
+import logging
 import os
-from email.mime.text import MIMEText
-from email.mime.multipart import MIMEMultipart
-from dotenv import load_dotenv
-import smtplib
 import secrets
+import smtplib
+from email.mime.multipart import MIMEMultipart
+from email.mime.text import MIMEText
+from dotenv import load_dotenv
 
 load_dotenv()
+logger = logging.getLogger(__name__)
 
 def generator():
     return (secrets.randbelow(900000)+100000)
@@ -15,12 +17,15 @@ def send_mail(to):
     port = 587
     email = os.getenv("EMAIL_HOST_USER")
     password = os.getenv("EMAIL_HOST_PASSWORD")
+    otp = generator()
+    if not email or not password:
+        logger.warning("SMTP credentials (EMAIL_HOST_USER / EMAIL_HOST_PASSWORD) are not configured.")
+        return otp
     try:
         msg=MIMEMultipart()
         msg['From']=email
         msg['to']=to
         msg['Subject']="Your Svara Bava Verification Code"
-        otp = generator()
         html = f"""
 <!DOCTYPE html>
 <html>
@@ -396,13 +401,13 @@ def send_mail(to):
 
         msg.attach(MIMEText(html,'html'))
 
-        with smtplib.SMTP(ser,port) as server:
+        with smtplib.SMTP(ser, port, timeout=15) as server:
             server.starttls()
-            server.login(email,password)
-            server.sendmail(email,to,msg.as_string())
-            print('email sent successfully')
+            server.login(email, password)
+            server.sendmail(email, to, msg.as_string())
+            logger.info("OTP verification email sent to %s", to)
     except Exception as e:
-        print(f"Error in sending email {e}")
+        logger.error("Error in sending email to %s: %s", to, e)
     return otp
 
 if __name__=='__main__':

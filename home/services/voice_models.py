@@ -14,6 +14,7 @@ import io
 import logging
 import os
 from pathlib import Path
+import threading
 from typing import Any, Dict, List, Optional, Tuple, Union
 
 import numpy as np
@@ -89,6 +90,7 @@ def decode_and_preprocess_audio(
 
     # Strategy 2: PyAV (universal fallback for WebM, OPUS, M4A, AAC, MP4, etc.)
     if audio_data is None:
+        container = None
         try:
             import av
             container = av.open(io.BytesIO(raw_bytes))
@@ -100,24 +102,31 @@ def decode_and_preprocess_audio(
             if frames:
                 audio_data = np.concatenate(frames)
                 orig_sr = target_sr
-            container.close()
         except Exception as av_err:
             logger.error("PyAV also failed to decode audio: %s", av_err)
             raise AudioProcessingError(f"Could not decode audio format: {str(av_err)}") from av_err
+        finally:
+            if container is not None:
+                try:
+                    container.close()
+                except Exception:
+                    pass
 
     if audio_data is None or len(audio_data) == 0:
         raise AudioProcessingError("Decoded audio stream contains zero samples.")
 
     # Convert multi-channel (stereo) to mono by averaging channels
     if audio_data.ndim > 1:
-        audio_data = np.mean(audio_data, axis=1)
+        audio_data = np.mean(audio_data, axis=1, dtype=np.float32)
+    elif audio_data.dtype != np.float32:
+        audio_data = audio_data.astype(np.float32, copy=False)
 
     # Resample if needed and not already resampled by PyAV
     if orig_sr != target_sr:
         try:
             import librosa
             audio_data = librosa.resample(
-                audio_data.astype(np.float32),
+                audio_data,
                 orig_sr=orig_sr,
                 target_sr=target_sr,
                 res_type="soxr_hq" if hasattr(librosa, "soxr") else "kaiser_fast",
@@ -151,9 +160,13 @@ def decode_and_preprocess_audio(
 
     # Peak normalization to safe range [-0.95, 0.95]
     if max_amp > 0:
-        audio_data = (audio_data / max_amp) * 0.95
+        scale = np.float32(0.95 / max_amp)
+        if audio_data.flags.writeable:
+            audio_data *= scale
+        else:
+            audio_data = audio_data * scale
 
-    return audio_data.astype(np.float32), round(duration, 2), orig_sr
+    return audio_data.astype(np.float32, copy=False), round(duration, 2), orig_sr
 
 
 # ==============================================================================
@@ -168,8 +181,14 @@ class HybridWav2Vec2LSTMStressModel(nn.Module):
 
     def __init__(self, wav2vec_path: str = "facebook/wav2vec2-base"):
         super().__init__()
-        from transformers import Wav2Vec2Model
-        self.wav2vec = Wav2Vec2Model.from_pretrained(wav2vec_path, local_files_only=True)
+        from transformers import Wav2Vec2Config, Wav2Vec2Model
+        # Instantiate encoder directly from cached config; checkpoint weights are
+        # immediately loaded via load_state_dict(strict=True) below.
+        try:
+            config = Wav2Vec2Config.from_pretrained(wav2vec_path, local_files_only=True)
+            self.wav2vec = Wav2Vec2Model(config)
+        except Exception:
+            self.wav2vec = Wav2Vec2Model.from_pretrained(wav2vec_path, local_files_only=True)
         self.lstm = nn.LSTM(
             input_size=768,
             hidden_size=256,
@@ -206,6 +225,7 @@ class VoiceStressService:
     """Singleton service for Voice Stress Detection inference."""
 
     _instance: Optional["VoiceStressService"] = None
+    _lock = threading.Lock()
 
     def __init__(self):
         self.model: Optional[HybridWav2Vec2LSTMStressModel] = None
@@ -216,7 +236,9 @@ class VoiceStressService:
     @classmethod
     def get_instance(cls) -> "VoiceStressService":
         if cls._instance is None:
-            cls._instance = cls()
+            with cls._lock:
+                if cls._instance is None:
+                    cls._instance = cls()
         return cls._instance
 
     def _load_model(self) -> None:
@@ -232,6 +254,8 @@ class VoiceStressService:
             model.load_state_dict(state_dict, strict=True)
             model.to(self.device)
             model.eval()
+            for param in model.parameters():
+                param.requires_grad_(False)
             self.model = model
             logger.info("Voice Stress Model loaded successfully.")
         except Exception as e:
@@ -257,14 +281,13 @@ class VoiceStressService:
             # Wav2Vec2 standard normalization: (audio - mean) / (std + 1e-7)
             mean = np.mean(audio_16k)
             std = np.std(audio_16k) + 1e-7
-            norm_audio = (audio_16k - mean) / std
+            norm_audio = ((audio_16k - mean) / std).astype(np.float32, copy=False)
 
-            tensor_input = torch.from_numpy(norm_audio).unsqueeze(0).float().to(self.device)
+            tensor_input = torch.from_numpy(norm_audio).unsqueeze(0).to(self.device)
 
-            with torch.no_grad():
-                stress_logit, emo_logits = self.model(tensor_input)
+            with torch.inference_mode():
+                stress_logit, _ = self.model(tensor_input)
                 stress_prob = torch.sigmoid(stress_logit).item()
-                emo_probs = torch.softmax(emo_logits, dim=-1).squeeze().tolist()
 
             stress_pct = round(stress_prob * 100.0, 1)
 
@@ -315,23 +338,26 @@ class VoiceStrainService:
     """
 
     _instance: Optional["VoiceStrainService"] = None
+    _lock = threading.Lock()
 
     def __init__(self):
         self._initialized = False
-        self._encoder = None
+        self._auralis = None
         self._init_service()
 
     @classmethod
     def get_instance(cls) -> "VoiceStrainService":
         if cls._instance is None:
-            cls._instance = cls()
+            with cls._lock:
+                if cls._instance is None:
+                    cls._instance = cls()
         return cls._instance
 
     def _init_service(self) -> None:
         try:
+            # Importing auralis initializes its module-level ECAPAENCODER used by score_waveform.
             import auralis
-            from auralis.ecapa import ECAPAENCODER
-            self._encoder = ECAPAENCODER()
+            self._auralis = auralis
             self._initialized = True
             logger.info("Voice Strain (ECAPA-TDNN-VHE / Auralis VFS) service initialized successfully.")
         except Exception as e:
@@ -342,7 +368,7 @@ class VoiceStrainService:
         """
         Run strain inference on 16 kHz mono audio.
         """
-        if not self._initialized:
+        if not self._initialized or self._auralis is None:
             return {
                 "available": False,
                 "status": "ECAPA-TDNN-VHE backend unavailable",
@@ -356,10 +382,8 @@ class VoiceStrainService:
             }
 
         try:
-            import auralis
-
             # Compute objective continuous fatigue/strain score (0-100 scale)
-            raw_score = float(auralis.score_waveform(audio_16k))
+            raw_score = float(self._auralis.score_waveform(audio_16k))
             strain_pct = round(max(0.0, min(100.0, raw_score)), 1)
 
             # Categorize research score
@@ -435,6 +459,7 @@ class VoiceEmotionService:
     """Singleton service for 7-Class Speech Emotion Recognition."""
 
     _instance: Optional["VoiceEmotionService"] = None
+    _lock = threading.Lock()
 
     EMOTIONS: List[str] = ["angry", "disgust", "fear", "happy", "neutral", "sad", "surprise"]
 
@@ -456,7 +481,9 @@ class VoiceEmotionService:
     @classmethod
     def get_instance(cls) -> "VoiceEmotionService":
         if cls._instance is None:
-            cls._instance = cls()
+            with cls._lock:
+                if cls._instance is None:
+                    cls._instance = cls()
         return cls._instance
 
     def _load_model(self) -> None:
@@ -476,6 +503,8 @@ class VoiceEmotionService:
             model.load_state_dict(weights, strict=True)
             model.to(self.device)
             model.eval()
+            for param in model.parameters():
+                param.requires_grad_(False)
             self.model = model
             logger.info("7-Emotion Model loaded successfully (100% strict match).")
         except Exception as e:
@@ -507,18 +536,38 @@ class VoiceEmotionService:
             # Chunk the audio into ~7 proportional temporal windows
             target_segments = 7
             window_len = len(audio_16k) // target_segments
-            segments = []
+            chunk_specs: List[Tuple[int, int, int, np.ndarray]] = []
+            same_len_indices: List[int] = []
+            same_len_clips: List[np.ndarray] = []
+            tail_indices: List[int] = []
+            chunk_probs_map: Dict[int, Dict[str, float]] = {}
 
             for i in range(target_segments):
                 start_idx = i * window_len
                 end_idx = len(audio_16k) if i == target_segments - 1 else (i + 1) * window_len
                 chunk = audio_16k[start_idx:end_idx]
-
-                if len(chunk) >= 4000: # at least 0.25s
-                    chunk_probs = self._infer_clip(chunk)
+                chunk_specs.append((i, start_idx, end_idx, chunk))
+                if len(chunk) >= 4000:  # at least 0.25s
+                    if len(chunk) == window_len:
+                        same_len_indices.append(i)
+                        same_len_clips.append(chunk)
+                    else:
+                        tail_indices.append(i)
                 else:
-                    chunk_probs = overall_probs
+                    chunk_probs_map[i] = overall_probs
 
+            # Batch equal-length windows in a single forward pass (no padding needed)
+            if same_len_clips:
+                batched_probs = self._infer_batch(same_len_clips)
+                for idx, probs in zip(same_len_indices, batched_probs):
+                    chunk_probs_map[idx] = probs
+
+            for idx in tail_indices:
+                chunk_probs_map[idx] = self._infer_clip(chunk_specs[idx][3])
+
+            segments = []
+            for i, start_idx, end_idx, _ in chunk_specs:
+                chunk_probs = chunk_probs_map[i]
                 top_chunk_emo, top_chunk_pct = sorted(chunk_probs.items(), key=lambda x: x[1], reverse=True)[0]
 
                 t_start = round(start_idx / 16000.0, 1)
@@ -558,22 +607,31 @@ class VoiceEmotionService:
                 "segments": [],
             }
 
+    def _infer_batch(self, clips: List[np.ndarray]) -> List[Dict[str, float]]:
+        """Infers normalized probability distributions over 7 classes for equal-length clips."""
+        norm_clips = []
+        for clip in clips:
+            mean = np.mean(clip)
+            std = np.std(clip) + 1e-7
+            norm_clips.append(((clip - mean) / std).astype(np.float32, copy=False))
+
+        batch_array = np.stack(norm_clips, axis=0)
+        tensor_input = torch.from_numpy(batch_array).to(self.device)
+        with torch.inference_mode():
+            logits = self.model(tensor_input)
+            probs_batch = torch.softmax(logits, dim=-1).tolist()
+
+        results: List[Dict[str, float]] = []
+        for probs in probs_batch:
+            results.append({
+                emo: round(probs[idx] * 100.0, 1)
+                for idx, emo in enumerate(self.EMOTIONS)
+            })
+        return results
+
     def _infer_clip(self, clip: np.ndarray) -> Dict[str, float]:
         """Infers normalized probability distribution over 7 classes for a single audio slice."""
-        mean = np.mean(clip)
-        std = np.std(clip) + 1e-7
-        norm_clip = (clip - mean) / std
-
-        tensor_input = torch.from_numpy(norm_clip).unsqueeze(0).float().to(self.device)
-        with torch.no_grad():
-            logits = self.model(tensor_input)
-            probs = torch.softmax(logits, dim=-1).squeeze().tolist()
-
-        res = {}
-        for idx, emo in enumerate(self.EMOTIONS):
-            res[emo] = round(probs[idx] * 100.0, 1)
-
-        return res
+        return self._infer_batch([clip])[0]
 
 
 # ==============================================================================

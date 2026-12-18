@@ -25,6 +25,8 @@ from .mongo_connection import get_mongo_client, MongoConnectionError
 
 logger = logging.getLogger(__name__)
 
+_USER_SYNC_INDEX_ENSURED: set = set()
+
 
 def get_user_sync_db_name() -> str:
     """
@@ -87,7 +89,14 @@ def ensure_user_sync_indexes(collection: Optional[Collection] = None) -> None:
     try:
         if collection is None:
             collection = get_user_sync_collection()
-        collection.create_index("userid", unique=True, name="uniq_userid_index", background=True)
+        if isinstance(collection, Collection):
+            cache_key = (id(collection.database.client), collection.full_name)
+            if cache_key in _USER_SYNC_INDEX_ENSURED:
+                return
+            collection.create_index("userid", unique=True, name="uniq_userid_index", background=True)
+            _USER_SYNC_INDEX_ENSURED.add(cache_key)
+        else:
+            collection.create_index("userid", unique=True, name="uniq_userid_index", background=True)
     except Exception as e:
         logger.warning("Could not ensure unique index on 'userid' in MongoDB: %s", e)
 

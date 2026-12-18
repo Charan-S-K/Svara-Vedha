@@ -14,6 +14,7 @@ import json
 import logging
 import os
 import re
+import time
 from typing import Any, Dict, Iterable, List, Optional, Tuple
 from urllib.error import HTTPError, URLError
 from urllib.request import Request, urlopen
@@ -33,6 +34,9 @@ logger = logging.getLogger(__name__)
 
 _DHYAN_MONGO_CLIENT: Optional[MongoClient] = None
 _DHYAN_MONGO_URI: Optional[str] = None
+_DHYAN_LAST_PING_TS: float = 0.0
+_DHYAN_PING_TTL_SEC: float = 30.0
+_MENTEE_INDEXES_ENSURED: set = set()
 
 LEETCODE_GRAPHQL_URL = "https://leetcode.com/graphql"
 LEETCODE_PROFILE_QUERY = """
@@ -157,22 +161,30 @@ def ensure_mentee_indexes(
     """Create non-conflicting indexes for mentor.mentees and mentor.leetcode_stats."""
     try:
         if mentees_coll is not None:
-            existing = mentees_coll.index_information()
-            keys_list = [info.get("key") for info in existing.values()]
-            if [("mentor_id", 1)] not in keys_list and [("mentor_id", ASCENDING)] not in keys_list:
-                mentees_coll.create_index([("mentor_id", ASCENDING)], background=True)
-            if [("usn", 1)] not in keys_list and [("usn", ASCENDING)] not in keys_list:
-                mentees_coll.create_index(
-                    [("usn", ASCENDING)],
-                    unique=True,
-                    partialFilterExpression={"usn": {"$type": "string"}},
-                    background=True,
-                )
+            m_key = (id(mentees_coll.database.client), mentees_coll.full_name) if isinstance(mentees_coll, Collection) else None
+            if m_key is None or m_key not in _MENTEE_INDEXES_ENSURED:
+                existing = mentees_coll.index_information()
+                keys_list = [info.get("key") for info in existing.values()]
+                if [("mentor_id", 1)] not in keys_list and [("mentor_id", ASCENDING)] not in keys_list:
+                    mentees_coll.create_index([("mentor_id", ASCENDING)], background=True)
+                if [("usn", 1)] not in keys_list and [("usn", ASCENDING)] not in keys_list:
+                    mentees_coll.create_index(
+                        [("usn", ASCENDING)],
+                        unique=True,
+                        partialFilterExpression={"usn": {"$type": "string"}},
+                        background=True,
+                    )
+                if m_key is not None:
+                    _MENTEE_INDEXES_ENSURED.add(m_key)
         if leetcode_coll is not None:
-            existing_lc = leetcode_coll.index_information()
-            lc_keys = [info.get("key") for info in existing_lc.values()]
-            if [("mentee_id", 1)] not in lc_keys and [("mentee_id", ASCENDING)] not in lc_keys:
-                leetcode_coll.create_index([("mentee_id", ASCENDING)], unique=True, background=True)
+            l_key = (id(leetcode_coll.database.client), leetcode_coll.full_name) if isinstance(leetcode_coll, Collection) else None
+            if l_key is None or l_key not in _MENTEE_INDEXES_ENSURED:
+                existing_lc = leetcode_coll.index_information()
+                lc_keys = [info.get("key") for info in existing_lc.values()]
+                if [("mentee_id", 1)] not in lc_keys and [("mentee_id", ASCENDING)] not in lc_keys:
+                    leetcode_coll.create_index([("mentee_id", ASCENDING)], unique=True, background=True)
+                if l_key is not None:
+                    _MENTEE_INDEXES_ENSURED.add(l_key)
     except Exception as exc:
         logger.warning("Could not ensure mentor collection indexes: %s", exc)
 
@@ -305,11 +317,15 @@ def _get_dhyan_mongo_client(uri: str, timeout_ms: int = 8000) -> MongoClient:
     Get or initialize a dedicated PyMongo client for the DHYAN MongoDB URI
     without modifying the application's primary MONGODB_URI connection.
     """
-    global _DHYAN_MONGO_CLIENT, _DHYAN_MONGO_URI
+    global _DHYAN_MONGO_CLIENT, _DHYAN_MONGO_URI, _DHYAN_LAST_PING_TS
 
     if _DHYAN_MONGO_CLIENT is not None and _DHYAN_MONGO_URI == uri:
+        now = time.monotonic()
+        if (now - _DHYAN_LAST_PING_TS) < _DHYAN_PING_TTL_SEC:
+            return _DHYAN_MONGO_CLIENT
         try:
             _DHYAN_MONGO_CLIENT.admin.command("ping")
+            _DHYAN_LAST_PING_TS = now
             return _DHYAN_MONGO_CLIENT
         except Exception:
             try:
@@ -318,6 +334,7 @@ def _get_dhyan_mongo_client(uri: str, timeout_ms: int = 8000) -> MongoClient:
                 pass
             _DHYAN_MONGO_CLIENT = None
             _DHYAN_MONGO_URI = None
+            _DHYAN_LAST_PING_TS = 0.0
 
     client_kwargs: Dict[str, Any] = {
         "serverSelectionTimeoutMS": timeout_ms,
@@ -341,6 +358,7 @@ def _get_dhyan_mongo_client(uri: str, timeout_ms: int = 8000) -> MongoClient:
         client.admin.command("ping")
         _DHYAN_MONGO_CLIENT = client
         _DHYAN_MONGO_URI = uri
+        _DHYAN_LAST_PING_TS = time.monotonic()
         return _DHYAN_MONGO_CLIENT
     except Exception as exc:
         if "client" in locals():
@@ -469,25 +487,31 @@ def _build_attendance_lookup(
     mongo_counts: Dict[str, int] = {}
     orm_counts: Dict[str, int] = {}
 
-    user_ids: List[str] = []
-    int_user_ids: List[int] = []
-    emails: List[str] = []
-    usns: List[str] = []
+    user_id_set: set = set()
+    int_user_id_set: set = set()
+    email_set: set = set()
+    usn_set: set = set()
 
     for doc in mentee_docs:
         uid = doc.get("user_id") or doc.get("student_id")
         if uid is not None and str(uid).strip():
-            user_ids.append(str(uid).strip())
+            uid_s = str(uid).strip()
+            user_id_set.add(uid_s)
             try:
-                int_user_ids.append(int(uid))
+                int_user_id_set.add(int(uid))
             except (TypeError, ValueError):
                 pass
         usn = str(doc.get("usn") or "").strip()
         if usn:
-            usns.append(usn)
+            usn_set.add(usn)
         email = str(doc.get("email") or "").strip()
         if email:
-            emails.append(email.lower())
+            email_set.add(email.lower())
+
+    user_ids = list(user_id_set)
+    int_user_ids = list(int_user_id_set)
+    emails = list(email_set)
+    usns = list(usn_set)
 
     # 1. MongoDB attendance_records (existing collection)
     if user_ids or usns:
@@ -519,14 +543,14 @@ def _build_attendance_lookup(
     if int_user_ids or emails:
         try:
             if int_user_ids:
-                for rec in AttendanceRecord.objects.filter(user_id__in=int_user_ids).values("user_id", "status"):
-                    if str(rec.get("status") or "").upper() == "PRESENT":
-                        k = f"uid:{rec['user_id']}"
+                for uid_val, status_val in AttendanceRecord.objects.filter(user_id__in=int_user_ids).values_list("user_id", "status"):
+                    if str(status_val or "").upper() == "PRESENT":
+                        k = f"uid:{uid_val}"
                         orm_counts[k] = orm_counts.get(k, 0) + 1
             if emails:
-                for rec in AttendanceRecord.objects.filter(user__email__in=emails).values("user__email", "status"):
-                    if str(rec.get("status") or "").upper() == "PRESENT":
-                        k = f"email:{str(rec['user__email']).lower()}"
+                for email_val, status_val in AttendanceRecord.objects.filter(user__email__in=emails).values_list("user__email", "status"):
+                    if str(status_val or "").upper() == "PRESENT":
+                        k = f"email:{str(email_val).lower()}"
                         orm_counts[k] = orm_counts.get(k, 0) + 1
         except Exception as exc:
             logger.warning("Could not read Django AttendanceRecord table: %s", exc)

@@ -1,16 +1,25 @@
-from django.contrib.auth.decorators import login_required
-from django.contrib.auth.models import User
+from datetime import datetime, timedelta, timezone
+import json
+import logging
+
 from django.contrib import messages
+from django.contrib.auth.decorators import login_required
 from django.contrib.auth.hashers import make_password
-from django.shortcuts import render, redirect
-from django.contrib.auth import authenticate
-from django.contrib.auth import login as auth_login
 from django.http import JsonResponse
-from django.contrib.auth import logout as auth_logout
-from django.views.decorators.http import require_POST
+from django.shortcuts import render, redirect
 
-
+from accounts.services import get_face_storage
+from accounts.services.mongo_connection import MongoConnectionError
+from accounts.services.timetable_service import (
+    TimetableConfigurationError,
+    TimetableValidationError,
+    get_user_timetable,
+    save_user_timetable,
+    user_has_timetable,
+)
 from mail import send_mail
+
+logger = logging.getLogger(__name__)
 
 
 def dashboard(request):
@@ -27,8 +36,6 @@ def profile(request):
     last_face_update = None
 
     try:
-        from accounts.services import get_face_storage
-        from datetime import datetime, timezone, timedelta
         storage = get_face_storage()
         template = storage.get_face_template(user.id)
         if template:
@@ -63,16 +70,13 @@ def profile(request):
                             days_remaining = 0
                         last_face_update = last_dt.strftime("%b %d, %Y")
     except Exception as e:
-        import logging
-        logging.getLogger(__name__).warning("Error fetching face template for profile: %s", e)
+        logger.warning("Error fetching face template for profile: %s", e)
 
     has_timetable = False
     try:
-        from accounts.services.timetable_service import user_has_timetable
         has_timetable = user_has_timetable(user.id)
     except Exception as e:
-        import logging
-        logging.getLogger(__name__).warning("Error checking timetable status for profile: %s", e)
+        logger.warning("Error checking timetable status for profile: %s", e)
 
     context = {
         "first_name": user.first_name,
@@ -104,18 +108,6 @@ def profile_timetable(request):
             {"success": False, "error": "Method not allowed."},
             status=405,
         )
-
-    import json
-    import logging
-    from accounts.services.mongo_connection import MongoConnectionError
-    from accounts.services.timetable_service import (
-        TimetableConfigurationError,
-        TimetableValidationError,
-        get_user_timetable,
-        save_user_timetable,
-    )
-
-    logger = logging.getLogger(__name__)
 
     if request.method == "GET":
         try:
@@ -260,17 +252,3 @@ def verify_password_otp(request):
         return redirect("profile")
 
     return render(request, "dashboard/verify_password_otp.html")
-
-
-def resend(request):
-    if  "register_email" not in request.session:
-        messages.error(request,"Registration session expired. Please register again.")
-        return redirect('/register/')
-    email = request.session.get("register_email")
-    otp = send_mail(email)
-
-    request.session["register_otp"] = str(otp)
-
-    messages.success(request,"A new OTP has been sent to your email.")
-
-    return redirect("/verify-otp/")

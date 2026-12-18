@@ -8,6 +8,7 @@ from environment variables or Django settings.
 
 import logging
 import os
+import time
 from typing import Optional
 from django.conf import settings
 import pymongo
@@ -20,6 +21,8 @@ logger = logging.getLogger(__name__)
 
 # Singleton client instance
 _MONGO_CLIENT: Optional[MongoClient] = None
+_MONGO_LAST_PING_TS: float = 0.0
+_PING_CACHE_TTL_SEC: float = 30.0
 
 
 class MongoConnectionError(Exception):
@@ -80,7 +83,7 @@ def get_mongo_client(
     Raises:
         MongoConnectionError: If MONGODB_URI is not set or server is unreachable.
     """
-    global _MONGO_CLIENT
+    global _MONGO_CLIENT, _MONGO_LAST_PING_TS
 
     if timeout_ms is None:
         try:
@@ -94,11 +97,16 @@ def get_mongo_client(
         except Exception:
             pass
         _MONGO_CLIENT = None
+        _MONGO_LAST_PING_TS = 0.0
 
     if _MONGO_CLIENT is not None:
-        # Verify connection health before reuse; if dropped or closed by Atlas, refresh
+        now = time.monotonic()
+        if (now - _MONGO_LAST_PING_TS) < _PING_CACHE_TTL_SEC:
+            return _MONGO_CLIENT
+        # Verify connection health periodically; if dropped or closed by Atlas, refresh
         try:
             _MONGO_CLIENT.admin.command("ping")
+            _MONGO_LAST_PING_TS = now
             return _MONGO_CLIENT
         except Exception as ping_err:
             logger.info("Cached MongoDB client failed ping check, refreshing connection: %s", ping_err)
@@ -107,6 +115,7 @@ def get_mongo_client(
             except Exception:
                 pass
             _MONGO_CLIENT = None
+            _MONGO_LAST_PING_TS = 0.0
 
     uri = get_mongo_uri()
     if not uri:
@@ -136,6 +145,7 @@ def get_mongo_client(
         client = MongoClient(uri, **client_kwargs)
         client.admin.command("ping")
         _MONGO_CLIENT = client
+        _MONGO_LAST_PING_TS = time.monotonic()
         logger.info("Successfully connected to MongoDB Atlas.")
         return _MONGO_CLIENT
     except (ServerSelectionTimeoutError, ConnectionFailure) as e:
@@ -220,7 +230,7 @@ def get_attendance_collection(
 
 def close_mongo_connection() -> None:
     """Gracefully close the global PyMongo client connection."""
-    global _MONGO_CLIENT
+    global _MONGO_CLIENT, _MONGO_LAST_PING_TS
     if _MONGO_CLIENT is not None:
         try:
             _MONGO_CLIENT.close()
@@ -229,6 +239,7 @@ def close_mongo_connection() -> None:
             logger.warning("Error closing MongoDB client: %s", str(e))
         finally:
             _MONGO_CLIENT = None
+            _MONGO_LAST_PING_TS = 0.0
 
 
 def ping_mongo(timeout_ms: int = 10000) -> bool:

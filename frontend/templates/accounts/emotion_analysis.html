@@ -1412,47 +1412,36 @@
         });
       }
 
-      // 3. Cross-Highlighting Functions
+      // 3. Cross-Highlighting Functions (cached DOM NodeLists)
+      const cachedSegmentBoxes = document.querySelectorAll('.segment-box');
+      const cachedLogRows = document.querySelectorAll('.log-table tbody tr');
+      const cachedDonutSegments = document.querySelectorAll('.donut-segment');
+      const cachedStreamCurves = document.querySelectorAll('.stream-curve');
+
       function highlightEmotion(emotion) {
-        document.querySelectorAll('.segment-box').forEach(box => {
-          if (!emotion || emotion === 'all' || box.getAttribute('data-emotion') === emotion) {
-            box.style.opacity = '1';
-          } else {
-            box.style.opacity = '0.2';
-          }
+        cachedSegmentBoxes.forEach(box => {
+          box.style.opacity = (!emotion || emotion === 'all' || box.getAttribute('data-emotion') === emotion) ? '1' : '0.2';
         });
 
-        document.querySelectorAll('.log-table tbody tr').forEach(row => {
-          if (!emotion || emotion === 'all' || row.getAttribute('data-emotion') === emotion) {
-            row.style.opacity = '1';
-          } else {
-            row.style.opacity = '0.2';
-          }
+        cachedLogRows.forEach(row => {
+          row.style.opacity = (!emotion || emotion === 'all' || row.getAttribute('data-emotion') === emotion) ? '1' : '0.2';
         });
 
-        document.querySelectorAll('.donut-segment').forEach(seg => {
+        cachedDonutSegments.forEach(seg => {
           const name = (seg.getAttribute('data-name') || '').toLowerCase();
-          if (!emotion || emotion === 'all' || name === emotion) {
-            seg.style.opacity = '1';
-          } else {
-            seg.style.opacity = '0.2';
-          }
+          seg.style.opacity = (!emotion || emotion === 'all' || name === emotion) ? '1' : '0.2';
         });
 
-        document.querySelectorAll('.stream-curve').forEach(curve => {
-          if (!emotion || emotion === 'all' || curve.getAttribute('data-emotion') === emotion) {
-            curve.style.opacity = '1';
-          } else {
-            curve.style.opacity = '0.2';
-          }
+        cachedStreamCurves.forEach(curve => {
+          curve.style.opacity = (!emotion || emotion === 'all' || curve.getAttribute('data-emotion') === emotion) ? '1' : '0.2';
         });
       }
 
       function resetHighlights() {
-        document.querySelectorAll('.segment-box').forEach(b => b.style.opacity = '1');
-        document.querySelectorAll('.log-table tbody tr').forEach(r => r.style.opacity = '1');
-        document.querySelectorAll('.donut-segment').forEach(s => s.style.opacity = '1');
-        document.querySelectorAll('.stream-curve').forEach(c => c.style.opacity = '1');
+        cachedSegmentBoxes.forEach(b => b.style.opacity = '1');
+        cachedLogRows.forEach(r => r.style.opacity = '1');
+        cachedDonutSegments.forEach(s => s.style.opacity = '1');
+        cachedStreamCurves.forEach(c => c.style.opacity = '1');
       }
 
       // Filter chips
