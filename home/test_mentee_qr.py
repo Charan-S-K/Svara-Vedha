@@ -119,7 +119,8 @@ class MenteeQrCodeTests(TestCase):
         self.assertEqual(resp.status_code, 401)
         self.assertFalse(resp.json()["success"])
 
-    def test_02_teacher_a_and_b_receive_distinct_scannable_qr_codes(self):
+    def test_02_teacher_a_and_b_receive_scannable_registration_qr_codes(self):
+        expected_url = "https://mentorr-student-registration-1.onrender.com/1"
         with patch("accounts.services.mentee_service.get_user_sync_collection", return_value=self.users_coll):
             # Teacher A logs in (even with spoofed ?user_id=999)
             self.client.force_login(self.teacher_a)
@@ -130,7 +131,7 @@ class MenteeQrCodeTests(TestCase):
             self.assertEqual(data_a["user_id"], "9")
             self.assertEqual(data_a["filename"], "svara-bhava-mentor-9-qr.png")
             decoded_a, shape_a, _ = decode_qr_from_data_url(data_a["qr_data_url"])
-            self.assertEqual(decoded_a, "9")
+            self.assertEqual(decoded_a, expected_url)
             self.assertGreaterEqual(shape_a[0], 300)
             self.assertGreaterEqual(shape_a[1], 300)
 
@@ -143,8 +144,7 @@ class MenteeQrCodeTests(TestCase):
             self.assertEqual(data_b["user_id"], "15")
             self.assertEqual(data_b["filename"], "svara-bhava-mentor-15-qr.png")
             decoded_b, shape_b, _ = decode_qr_from_data_url(data_b["qr_data_url"])
-            self.assertEqual(decoded_b, "15")
-            self.assertNotEqual(decoded_a, decoded_b)
+            self.assertEqual(decoded_b, expected_url)
 
     def test_03_missing_or_invalid_user_and_mongo_errors_handled(self):
         with patch("accounts.services.mentee_service.get_user_sync_collection", return_value=self.users_coll):

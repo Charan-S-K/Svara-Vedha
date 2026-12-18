@@ -227,6 +227,7 @@ LEETCODE_STATS_COLLECTION = os.getenv("LEETCODE_STATS_COLLECTION", "leetcode_sta
 ATTENDANCE_SHORTAGE_THRESHOLD = float(os.getenv("ATTENDANCE_SHORTAGE_THRESHOLD", "75.0"))
 LEETCODE_CACHE_TTL_HOURS = int(os.getenv("LEETCODE_CACHE_TTL_HOURS", "12"))
 MENTEE_REGISTRATION_URL = os.getenv("MENTEE_REGISTRATION_URL", "")
+DHYAN = os.getenv("DHYAN", "")
 
 # Application-level Encryption Secret for Face Templates (Fernet 32-byte key)
 BIOMETRIC_ENCRYPTION_KEY = os.getenv("BIOMETRIC_ENCRYPTION_KEY", os.getenv("FACE_ENCRYPTION_KEY", None))

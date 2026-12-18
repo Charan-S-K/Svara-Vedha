@@ -5,6 +5,7 @@ Comprehensive Test Suite for the SVARA-BHAVA Mentee Management Module.
 from datetime import datetime, timedelta, timezone
 import io
 import json
+import os
 from unittest.mock import MagicMock, patch
 
 from bson import ObjectId
@@ -251,6 +252,28 @@ class MenteeManagementTests(TestCase):
             patch("accounts.services.mentee_service.get_attendance_collection", return_value=self.att_coll),
         )
 
+    def _external_mentee_docs(self):
+        return [
+            {
+                "_id": str(d["_id"]),
+                **{
+                    k: (v.isoformat() if isinstance(v, datetime) else v)
+                    for k, v in d.items()
+                    if k != "_id"
+                },
+            }
+            for d in [self.mentees_coll.docs[0], self.mentees_coll.docs[1], self.mentees_coll.docs[2]]
+        ]
+
+    @staticmethod
+    def _mock_json_response(payload):
+        mock_resp = MagicMock()
+        mock_resp.status = 200
+        mock_resp.read.return_value = json.dumps(payload).encode("utf-8")
+        mock_resp.__enter__ = lambda s: s
+        mock_resp.__exit__ = lambda s, *a: False
+        return mock_resp
+
     def test_01_authentication_required_for_page_and_apis(self):
         page_resp = self.client.get(reverse("mentees_management"))
         self.assertEqual(page_resp.status_code, 302)
@@ -259,9 +282,18 @@ class MenteeManagementTests(TestCase):
         api_resp = self.client.get(reverse("mentees_list_api"))
         self.assertEqual(api_resp.status_code, 401)
 
-    def test_02_page_renders_only_assigned_mentees_without_live_leetcode_calls(self):
+    def test_02_page_renders_external_mentees_without_live_leetcode_calls(self):
         p1, p2, p3 = self._patch_env()
-        with p1, p2, p3, patch("accounts.services.mentee_service.urlopen") as mock_http:
+        payload = {
+            "database": "mentor",
+            "mentees": self._external_mentee_docs(),
+            "users": [{"_id": "u1", "name": "Wrong Users Collection Record", "usn": "WRONGUSER"}],
+        }
+        mock_resp = self._mock_json_response(payload)
+        with p1, p2, p3, patch.dict(os.environ, {"DHYAN": "https://external.example.com/mentees"}), patch(
+            "accounts.services.mentee_service.urlopen",
+            return_value=mock_resp,
+        ) as mock_http:
             self.client.force_login(self.teacher_a)
             resp = self.client.get(reverse("mentees_management"))
             self.assertEqual(resp.status_code, 200)
@@ -272,17 +304,24 @@ class MenteeManagementTests(TestCase):
             self.assertIn("Zoya Khan", html)
             self.assertIn("Ananya Rao", html)
             self.assertIn("Karthik Nair", html)
-            self.assertNotIn("Other Teacher Student", html)
-            mock_http.assert_not_called()
+            self.assertNotIn("Wrong Users Collection Record", html)
+            self.assertNotIn("https://external.example.com/mentees", html)
+            mock_http.assert_called_once()
+            self.assertEqual(mock_http.call_args[0][0].full_url, "https://external.example.com/mentees")
 
     def test_03_cached_leetcode_and_attendance_sources_integrated(self):
         p1, p2, p3 = self._patch_env()
-        with p1, p2, p3, patch("accounts.services.mentee_service.urlopen") as mock_http:
+        mock_resp = self._mock_json_response(self._external_mentee_docs())
+        with p1, p2, p3, patch.dict(os.environ, {"DHYAN": "https://external.example.com/mentees"}), patch(
+            "accounts.services.mentee_service.urlopen",
+            return_value=mock_resp,
+        ) as mock_http:
             self.client.force_login(self.teacher_a)
             resp = self.client.get(reverse("mentees_list_api"))
             self.assertEqual(resp.status_code, 200)
             data = resp.json()
-            mock_http.assert_not_called()
+            mock_http.assert_called_once()
+            self.assertEqual(mock_http.call_args[0][0].full_url, "https://external.example.com/mentees")
 
             by_usn = {m["usn"]: m for m in data["mentees"]}
             # Zoya: cached LeetCode 250 + Shortage attendance 68.5%
@@ -301,7 +340,11 @@ class MenteeManagementTests(TestCase):
 
     def test_04_search_sort_and_combined_filters(self):
         p1, p2, p3 = self._patch_env()
-        with p1, p2, p3:
+        docs = self._external_mentee_docs()
+        with p1, p2, p3, patch.dict(os.environ, {"DHYAN": "https://external.example.com/mentees"}), patch(
+            "accounts.services.mentee_service.urlopen",
+            side_effect=lambda *a, **kw: self._mock_json_response({"mentor": {"mentees": docs}}),
+        ):
             self.client.force_login(self.teacher_a)
             url = reverse("mentees_list_api")
 
@@ -334,6 +377,81 @@ class MenteeManagementTests(TestCase):
             # Invalid sort parameter rejected
             r_bad = self.client.get(url, {"sort": "hacked"})
             self.assertEqual(r_bad.status_code, 400)
+
+    def test_08_dhyan_missing_or_error_handled_without_dummy_data(self):
+        p1, p2, p3 = self._patch_env()
+        with p1, p2, p3, patch.dict(os.environ, {"DHYAN": ""}):
+            self.client.force_login(self.teacher_a)
+            resp_api = self.client.get(reverse("mentees_list_api"))
+            self.assertEqual(resp_api.status_code, 502)
+            self.assertFalse(resp_api.json()["success"])
+
+            resp_page = self.client.get(reverse("mentees_management"))
+            self.assertEqual(resp_page.status_code, 200)
+            self.assertIn("DHYAN environment variable is not configured", resp_page.content.decode("utf-8"))
+
+        with p1, p2, p3, patch.dict(os.environ, {"DHYAN": "https://external.example.com/mentees"}), patch(
+            "accounts.services.mentee_service.urlopen",
+            return_value=self._mock_json_response({"users": [{"name": "Only Users"}]}),
+        ):
+            self.client.force_login(self.teacher_a)
+            resp_bad = self.client.get(reverse("mentees_list_api"))
+            self.assertEqual(resp_bad.status_code, 502)
+            self.assertFalse(resp_bad.json()["success"])
+
+    def test_09_dhyan_mongodb_uri_reads_mentor_mentees_schema(self):
+        p1, p2, p3 = self._patch_env()
+        dhyan_mentees_coll = InMemoryMongoColl([
+            {
+                "_id": ObjectId(),
+                "full_name": "Aarav Sharma",
+                "usn": "1JS23CS010",
+                "email": "aarav@example.com",
+                "phone": "9900112233",
+                "profile_photo": "photos/test-aarav.jpg",
+                "address": "Bengaluru",
+                "current_year": 2,
+                "backlogs": 0,
+                "leetcode_username": "aarav_lc",
+                "leetcode_stats": {
+                    "total": 719,
+                    "easy": 129,
+                    "medium": 432,
+                    "hard": 158,
+                    "last_synced": datetime(2026, 12, 15, 14, 30, tzinfo=timezone.utc),
+                },
+                "mentor_id": "1",
+            }
+        ])
+        dhyan_users_coll = InMemoryMongoColl([
+            {"_id": ObjectId(), "user_id": "1", "name": "Mentor One", "role": "mentor"}
+        ])
+        dhyan_client = InMemoryMongoClient({
+            "mentor": {
+                "mentees": dhyan_mentees_coll,
+                "users": dhyan_users_coll,
+            }
+        })
+        with p1, p2, p3, patch.dict(
+            os.environ,
+            {"DHYAN": "mongodb+srv://user:pass@mentorcluster.example.net/?retryWrites=true&w=majority"},
+        ), patch(
+            "accounts.services.mentee_service._get_dhyan_mongo_client",
+            return_value=dhyan_client,
+        ):
+            self.client.force_login(self.teacher_a)
+            resp = self.client.get(reverse("mentees_list_api"))
+            self.assertEqual(resp.status_code, 200)
+            data = resp.json()
+            self.assertEqual(data["total_assigned"], 1)
+            mentee = data["mentees"][0]
+            self.assertEqual(mentee["name"], "Aarav Sharma")
+            self.assertEqual(mentee["photo"], "photos/test-aarav.jpg")
+            self.assertEqual(mentee["leetcode_stats"]["total_solved"], 719)
+            self.assertEqual(mentee["leetcode_stats"]["easy"], 129)
+            self.assertEqual(mentee["leetcode_stats"]["medium"], 432)
+            self.assertEqual(mentee["leetcode_stats"]["hard"], 158)
+            self.assertNotEqual(mentee["name"], "Mentor One")
 
     def test_05_options_detail_and_authorization_guard(self):
         p1, p2, p3 = self._patch_env()

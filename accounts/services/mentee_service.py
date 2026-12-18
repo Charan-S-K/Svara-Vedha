@@ -31,6 +31,9 @@ from .user_sync import get_user_sync_collection
 
 logger = logging.getLogger(__name__)
 
+_DHYAN_MONGO_CLIENT: Optional[MongoClient] = None
+_DHYAN_MONGO_URI: Optional[str] = None
+
 LEETCODE_GRAPHQL_URL = "https://leetcode.com/graphql"
 LEETCODE_PROFILE_QUERY = """
 query getUserProfile($username: String!) {
@@ -80,6 +83,10 @@ class LeetCodeUserNotFoundError(LeetCodeFetchError):
     """Raised when the supplied LeetCode username does not exist on LeetCode."""
 
 
+class ExternalMenteesFetchError(MenteeServiceError):
+    """Raised when fetching mentees from the external DHYAN endpoint fails."""
+
+
 def get_mentor_db_name() -> str:
     return (
         os.getenv("MENTOR_DATABASE")
@@ -122,6 +129,13 @@ def get_leetcode_cache_ttl_hours() -> int:
         except ValueError:
             pass
     return int(getattr(settings, "LEETCODE_CACHE_TTL_HOURS", 12))
+
+
+def get_mentees_external_url() -> str:
+    """Retrieve the external mentees endpoint URL from the DHYAN environment variable."""
+    if "DHYAN" in os.environ:
+        return str(os.environ.get("DHYAN") or "").strip()
+    return str(getattr(settings, "DHYAN", "") or "").strip()
 
 
 def get_mentees_collection(client: Optional[MongoClient] = None) -> Collection:
@@ -217,11 +231,190 @@ def is_mentor_owner(mentee_doc: Dict[str, Any], teacher_id: int) -> bool:
 def _format_iso_timestamp(value: Any) -> Optional[str]:
     if value is None:
         return None
+    if isinstance(value, dict) and "$date" in value:
+        return str(value["$date"])
     if isinstance(value, datetime):
         if value.tzinfo is None:
             value = value.replace(tzinfo=timezone.utc)
         return value.isoformat()
     return str(value)
+
+
+def _extract_mentee_id(doc: Dict[str, Any]) -> str:
+    raw_id = doc.get("_id")
+    if isinstance(raw_id, dict) and "$oid" in raw_id:
+        return str(raw_id["$oid"]).strip()
+    if raw_id is not None and str(raw_id).strip():
+        return str(raw_id).strip()
+    alt_id = doc.get("id")
+    if alt_id is not None and str(alt_id).strip():
+        return str(alt_id).strip()
+    return ""
+
+
+def _extract_mentees_from_payload(payload: Any) -> List[Dict[str, Any]]:
+    """
+    Extract mentee documents from the external DHYAN endpoint payload.
+    Only reads mentee records and never falls back to the 'users' collection.
+    """
+    if isinstance(payload, list):
+        return [item for item in payload if isinstance(item, dict)]
+
+    if not isinstance(payload, dict):
+        raise ExternalMenteesFetchError(
+            "Unexpected response format from the configured DHYAN mentees endpoint."
+        )
+
+    if payload.get("success") is False:
+        raise ExternalMenteesFetchError(
+            str(
+                payload.get("error")
+                or payload.get("message")
+                or "External mentees endpoint returned an error."
+            )
+        )
+
+    if isinstance(payload.get("mentees"), list):
+        return [item for item in payload["mentees"] if isinstance(item, dict)]
+
+    mentor_section = payload.get("mentor")
+    if isinstance(mentor_section, dict) and isinstance(mentor_section.get("mentees"), list):
+        return [item for item in mentor_section["mentees"] if isinstance(item, dict)]
+
+    data_section = payload.get("data")
+    if isinstance(data_section, list):
+        return [item for item in data_section if isinstance(item, dict)]
+    if isinstance(data_section, dict):
+        if isinstance(data_section.get("mentees"), list):
+            return [item for item in data_section["mentees"] if isinstance(item, dict)]
+        nested_mentor = data_section.get("mentor")
+        if isinstance(nested_mentor, dict) and isinstance(nested_mentor.get("mentees"), list):
+            return [item for item in nested_mentor["mentees"] if isinstance(item, dict)]
+
+    for key in ("results", "records", "documents", "items"):
+        if isinstance(payload.get(key), list):
+            return [item for item in payload[key] if isinstance(item, dict)]
+
+    raise ExternalMenteesFetchError(
+        "DHYAN endpoint response did not contain a recognizable mentees list."
+    )
+
+
+def _get_dhyan_mongo_client(uri: str, timeout_ms: int = 8000) -> MongoClient:
+    """
+    Get or initialize a dedicated PyMongo client for the DHYAN MongoDB URI
+    without modifying the application's primary MONGODB_URI connection.
+    """
+    global _DHYAN_MONGO_CLIENT, _DHYAN_MONGO_URI
+
+    if _DHYAN_MONGO_CLIENT is not None and _DHYAN_MONGO_URI == uri:
+        try:
+            _DHYAN_MONGO_CLIENT.admin.command("ping")
+            return _DHYAN_MONGO_CLIENT
+        except Exception:
+            try:
+                _DHYAN_MONGO_CLIENT.close()
+            except Exception:
+                pass
+            _DHYAN_MONGO_CLIENT = None
+            _DHYAN_MONGO_URI = None
+
+    client_kwargs: Dict[str, Any] = {
+        "serverSelectionTimeoutMS": timeout_ms,
+        "connectTimeoutMS": timeout_ms,
+        "socketTimeoutMS": max(timeout_ms, 8000),
+        "maxPoolSize": 20,
+        "minPoolSize": 0,
+        "retryWrites": True,
+        "appname": "SvaraabhavaDhyanMentees",
+    }
+    try:
+        import certifi
+        ca_path = certifi.where()
+        if os.path.exists(ca_path):
+            client_kwargs["tlsCAFile"] = ca_path
+    except ImportError:
+        pass
+
+    try:
+        client = MongoClient(uri, **client_kwargs)
+        client.admin.command("ping")
+        _DHYAN_MONGO_CLIENT = client
+        _DHYAN_MONGO_URI = uri
+        return _DHYAN_MONGO_CLIENT
+    except Exception as exc:
+        if "client" in locals():
+            try:
+                client.close()
+            except Exception:
+                pass
+        raise ExternalMenteesFetchError(
+            f"Unable to connect to DHYAN MongoDB data source: {exc}"
+        ) from exc
+
+
+def fetch_external_mentees(timeout: float = 10.0) -> List[Dict[str, Any]]:
+    """
+    Fetch mentee records from the source configured in the DHYAN environment
+    variable (supports MongoDB connection URIs targeting mentor.mentees as well
+    as HTTP/HTTPS JSON endpoints). Never reads from the 'users' collection.
+    """
+    url = get_mentees_external_url()
+    if not url:
+        raise ExternalMenteesFetchError(
+            "DHYAN environment variable is not configured. Please set DHYAN in .env."
+        )
+
+    lower_url = url.lower()
+    if lower_url.startswith("mongodb://") or lower_url.startswith("mongodb+srv://"):
+        try:
+            dhyan_client = _get_dhyan_mongo_client(url, timeout_ms=int(timeout * 1000))
+            mentees_coll = dhyan_client[get_mentor_db_name()][get_mentees_collection_name()]
+            return list(mentees_coll.find({}))
+        except ExternalMenteesFetchError:
+            raise
+        except Exception as exc:
+            raise ExternalMenteesFetchError(
+                f"Failed to query mentor.mentees via DHYAN: {exc}"
+            ) from exc
+
+    req = Request(
+        url,
+        headers={
+            "Accept": "application/json",
+            "User-Agent": "SVARAABHAVA-MenteeTracker/1.0",
+        },
+        method="GET",
+    )
+
+    try:
+        with urlopen(req, timeout=timeout) as resp:
+            if resp.status != 200:
+                raise ExternalMenteesFetchError(
+                    f"External mentees endpoint returned HTTP {resp.status}."
+                )
+            raw_body = resp.read().decode("utf-8")
+            payload = json.loads(raw_body)
+    except ExternalMenteesFetchError:
+        raise
+    except HTTPError as exc:
+        raise ExternalMenteesFetchError(
+            f"External mentees endpoint HTTP error: {exc.code}."
+        ) from exc
+    except URLError as exc:
+        raise ExternalMenteesFetchError(
+            f"Unable to reach external mentees endpoint: {exc.reason}."
+        ) from exc
+    except json.JSONDecodeError as exc:
+        raise ExternalMenteesFetchError(
+            "External mentees endpoint returned invalid JSON."
+        ) from exc
+    except Exception as exc:
+        raise ExternalMenteesFetchError(
+            f"Failed to retrieve mentees from external endpoint: {exc}"
+        ) from exc
+
+    return _extract_mentees_from_payload(payload)
 
 
 def _parse_datetime(value: Any) -> Optional[datetime]:
@@ -450,9 +643,13 @@ def _get_cached_leetcode_map(
     if not id_list:
         return {}
 
-    coll = get_leetcode_stats_collection(client=client)
-    str_ids = [str(mid) for mid in id_list]
-    docs = coll.find({"mentee_id": {"$in": id_list + str_ids}})
+    try:
+        coll = get_leetcode_stats_collection(client=client)
+        str_ids = [str(mid) for mid in id_list]
+        docs = coll.find({"mentee_id": {"$in": id_list + str_ids}})
+    except Exception as exc:
+        logger.warning("Could not read cached LeetCode stats from MongoDB: %s", exc)
+        return {}
 
     stats_map: Dict[str, Dict[str, Any]] = {}
     for doc in docs:
@@ -657,9 +854,16 @@ def _serialize_mentee(
     orm_att_counts: Dict[str, int],
     threshold: float,
 ) -> Dict[str, Any]:
-    mentee_oid = str(doc["_id"])
+    mentee_oid = _extract_mentee_id(doc)
     leetcode_username = str(doc.get("leetcode_username") or "").strip()
     cached_lc = leetcode_map.get(mentee_oid)
+    doc_lc = doc.get("leetcode_stats") if isinstance(doc.get("leetcode_stats"), dict) else None
+    cached_total = cached_lc.get("total_solved") if cached_lc else None
+    doc_total = None
+    if doc_lc is not None:
+        doc_total = doc_lc.get("total_solved") if doc_lc.get("total_solved") is not None else doc_lc.get("total")
+    resolved_lc = cached_lc if (cached_lc and cached_total is not None) else doc_lc
+    resolved_total = cached_total if (cached_lc and cached_total is not None) else doc_total
 
     if not leetcode_username:
         lc_info = {
@@ -672,16 +876,16 @@ def _serialize_mentee(
             "last_synced": None,
             "display": "Not Linked",
         }
-    elif cached_lc and cached_lc.get("total_solved") is not None:
-        total_solved = int(cached_lc["total_solved"])
+    elif resolved_lc and resolved_total is not None:
+        total_solved = int(resolved_total)
         lc_info = {
             "status": "cached",
-            "leetcode_username": cached_lc.get("leetcode_username") or leetcode_username,
+            "leetcode_username": resolved_lc.get("leetcode_username") or leetcode_username,
             "total_solved": total_solved,
-            "easy": cached_lc.get("easy"),
-            "medium": cached_lc.get("medium"),
-            "hard": cached_lc.get("hard"),
-            "last_synced": cached_lc.get("last_synced"),
+            "easy": resolved_lc.get("easy"),
+            "medium": resolved_lc.get("medium"),
+            "hard": resolved_lc.get("hard"),
+            "last_synced": _format_iso_timestamp(resolved_lc.get("last_synced")),
             "display": str(total_solved),
         }
     else:
@@ -709,11 +913,11 @@ def _serialize_mentee(
 
     return {
         "id": mentee_oid,
-        "name": str(doc.get("name") or "").strip(),
+        "name": str(doc.get("full_name") or doc.get("name") or "").strip(),
         "usn": str(doc.get("usn") or "").strip(),
         "email": str(doc.get("email") or "").strip(),
         "phone": str(doc.get("phone") or "").strip(),
-        "photo": str(doc.get("photo") or "").strip(),
+        "photo": str(doc.get("profile_photo") or doc.get("photo") or "").strip(),
         "address": str(doc.get("address") or "").strip(),
         "current_year": raw_year if raw_year not in (None, "") else None,
         "current_year_str": year_str,
@@ -774,13 +978,18 @@ def list_teacher_mentees(
     if clean_year.lower() == "all":
         clean_year = ""
 
-    mentees_coll = get_mentees_collection(client=client)
-    raw_docs = list(mentees_coll.find(
-        {"mentor_id": {"$in": [int(teacher_id), str(teacher_id)]}}
-    ))
+    raw_docs = fetch_external_mentees()
 
     threshold = get_attendance_shortage_threshold()
-    leetcode_map = _get_cached_leetcode_map((d["_id"] for d in raw_docs), client=client)
+    object_ids: List[ObjectId] = []
+    for d in raw_docs:
+        oid_str = _extract_mentee_id(d)
+        try:
+            object_ids.append(ObjectId(oid_str))
+        except (InvalidId, TypeError):
+            pass
+
+    leetcode_map = _get_cached_leetcode_map(object_ids, client=client) if object_ids else {}
     mongo_att, orm_att = _build_attendance_lookup(raw_docs, client=client)
 
     all_mentees = [

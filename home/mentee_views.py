@@ -12,6 +12,7 @@ from django.http import JsonResponse
 from django.shortcuts import render
 
 from accounts.services.mentee_service import (
+    ExternalMenteesFetchError,
     InvalidMenteeParameterError,
     InvalidTeacherUserIdError,
     LeetCodeFetchError,
@@ -32,6 +33,8 @@ from accounts.services.mongo_connection import MongoConnectionError
 
 logger = logging.getLogger(__name__)
 
+MENTOR_REGISTRATION_QR_URL = "https://mentorr-student-registration-1.onrender.com/1"
+
 
 @login_required(login_url="login")
 def mentees_management(request):
@@ -48,6 +51,11 @@ def mentees_management(request):
 
     try:
         initial_data = list_teacher_mentees(request.user)
+    except ExternalMenteesFetchError as exc:
+        logger.warning("External mentees endpoint unavailable while loading mentees page: %s", exc)
+        load_error = str(exc) or "Unable to retrieve mentees from the external endpoint right now."
+        _, teacher_name = get_authenticated_teacher(request.user)
+        initial_data["teacher_name"] = teacher_name
     except MongoConnectionError as exc:
         logger.warning("MongoDB unavailable while loading mentees page: %s", exc)
         load_error = "Unable to connect to MongoDB to load assigned mentees right now."
@@ -92,6 +100,9 @@ def mentees_list_api(request):
         return JsonResponse({"success": True, **data})
     except InvalidMenteeParameterError as exc:
         return JsonResponse({"success": False, "error": str(exc)}, status=400)
+    except ExternalMenteesFetchError as exc:
+        logger.error("External mentees endpoint error in mentees_list_api: %s", exc)
+        return JsonResponse({"success": False, "error": str(exc)}, status=502)
     except MongoConnectionError as exc:
         logger.error("MongoDB unavailable in mentees_list_api: %s", exc)
         return JsonResponse({"success": False, "error": str(exc)}, status=503)
@@ -199,7 +210,7 @@ def mentee_add_qr_api(request):
 
     try:
         teacher_uid = get_teacher_qr_user_id(request.user)
-        png_bytes = generate_teacher_qr_png(teacher_uid)
+        png_bytes = generate_teacher_qr_png(MENTOR_REGISTRATION_QR_URL)
         safe_id_part = re.sub(r"[^A-Za-z0-9_-]", "", teacher_uid) or "unknown"
         encoded_png = base64.b64encode(png_bytes).decode("ascii")
         return JsonResponse({
