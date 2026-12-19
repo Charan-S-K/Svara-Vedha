@@ -691,7 +691,6 @@
         let selectedMentee = null;
         let pendingDeleteMentee = null;
         let searchDebounceTimer = null;
-        let activeListAbortController = null;
         let currentQrDataUrl = '';
         let currentQrFilename = '';
 
@@ -840,11 +839,6 @@
         }
 
         async function fetchMentees() {
-            if (activeListAbortController) {
-                activeListAbortController.abort();
-            }
-            activeListAbortController = typeof AbortController !== 'undefined' ? new AbortController() : null;
-
             const params = new URLSearchParams({
                 q: (document.getElementById('menteeSearchInput').value || '').trim(),
                 sort: document.getElementById('menteeSortOrder').value || 'asc',
@@ -857,7 +851,6 @@
                 const resp = await fetch(`${API_LIST_URL}?${params.toString()}`, {
                     headers: { 'Accept': 'application/json' },
                     credentials: 'same-origin',
-                    signal: activeListAbortController ? activeListAbortController.signal : undefined,
                 });
                 const data = await resp.json();
                 if (!resp.ok || !data.success) {
@@ -867,7 +860,6 @@
                 populateYearDropdown(data.available_years || []);
                 renderMenteeList(data);
             } catch (err) {
-                if (err && err.name === 'AbortError') return;
                 const errBanner = document.getElementById('menteePageErrorBanner');
                 document.getElementById('menteePageErrorText').textContent = err.message || 'Failed to load mentees.';
                 errBanner.classList.remove('hidden');

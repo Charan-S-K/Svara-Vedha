@@ -19,8 +19,6 @@ from .user_sync import get_user_sync_collection
 
 logger = logging.getLogger(__name__)
 
-_TIMETABLE_INDEX_ENSURED: set = set()
-
 TIMETABLE_DAYS: Tuple[str, ...] = ("mon", "tues", "wed", "thurs", "fri", "sat")
 MIN_PERIOD = 1
 MAX_PERIOD = 8
@@ -69,16 +67,10 @@ def ensure_timetable_indexes(collection: Optional[Collection] = None) -> None:
     try:
         if collection is None:
             collection = get_timetable_collection()
-        is_real_coll = isinstance(collection, Collection)
-        cache_key = (id(collection.database.client), collection.full_name) if is_real_coll else None
-        if cache_key is not None and cache_key in _TIMETABLE_INDEX_ENSURED:
-            return
         existing_indexes = collection.index_information()
         for info in existing_indexes.values():
             keys = info.get("key") or []
             if keys == [("user_id", 1)] or keys == [("user_id", ASCENDING)]:
-                if cache_key is not None:
-                    _TIMETABLE_INDEX_ENSURED.add(cache_key)
                 return
         collection.create_index(
             [("user_id", ASCENDING)],
@@ -86,8 +78,6 @@ def ensure_timetable_indexes(collection: Optional[Collection] = None) -> None:
             partialFilterExpression={"user_id": {"$type": "number"}},
             background=True,
         )
-        if cache_key is not None:
-            _TIMETABLE_INDEX_ENSURED.add(cache_key)
     except Exception as exc:
         logger.warning("Could not verify/create timetable user_id index: %s", exc)
 

@@ -24,6 +24,7 @@ from typing import Any, Dict, List, Optional, Union
 import numpy as np
 from django.conf import settings
 from pymongo.collection import Collection
+from pymongo.errors import DuplicateKeyError, PyMongoError
 
 from .face_storage_interface import FaceStorageInterface, FaceStorageError
 from .mongo_connection import (
@@ -33,8 +34,6 @@ from .mongo_connection import (
 )
 
 logger = logging.getLogger(__name__)
-
-_CIPHER_CACHE: Dict[tuple, Any] = {}
 
 
 def get_biometric_cipher():
@@ -51,31 +50,21 @@ def get_biometric_cipher():
         or os.getenv("FACE_ENCRYPTION_KEY")
         or getattr(settings, "FACE_ENCRYPTION_KEY", None)
     )
-    secret = getattr(settings, "SECRET_KEY", "default-insecure-svara-key")
-    cache_key = (
-        raw_key.decode("utf-8", errors="ignore") if isinstance(raw_key, bytes) else raw_key,
-        secret,
-    )
-    cached = _CIPHER_CACHE.get(cache_key)
-    if cached is not None:
-        return cached
 
     if raw_key:
-        raw_bytes = raw_key.strip().encode("utf-8") if isinstance(raw_key, str) else raw_key
+        if isinstance(raw_key, str):
+            raw_key = raw_key.strip().encode("utf-8")
         try:
-            cipher = Fernet(raw_bytes)
+            return Fernet(raw_key)
         except Exception:
             # If a pass-phrase or raw 32-byte secret was given, derive a 32-byte urlsafe base64 key
-            derived = base64.urlsafe_b64encode(hashlib.sha256(raw_bytes).digest())
-            cipher = Fernet(derived)
-    else:
-        # Fallback to key derived from Django SECRET_KEY (deterministic for local dev/testing)
-        secret_bytes = secret.encode("utf-8")
-        derived = base64.urlsafe_b64encode(hashlib.sha256(b"svara-biometrics-" + secret_bytes).digest())
-        cipher = Fernet(derived)
+            derived = base64.urlsafe_b64encode(hashlib.sha256(raw_key).digest())
+            return Fernet(derived)
 
-    _CIPHER_CACHE[cache_key] = cipher
-    return cipher
+    # Fallback to key derived from Django SECRET_KEY (deterministic for local dev/testing)
+    secret = getattr(settings, "SECRET_KEY", "default-insecure-svara-key").encode("utf-8")
+    derived = base64.urlsafe_b64encode(hashlib.sha256(b"svara-biometrics-" + secret).digest())
+    return Fernet(derived)
 
 
 class DuplicateEnrollmentError(FaceStorageError):
@@ -115,11 +104,11 @@ class LocalEncryptedFaceRepository(FaceStorageInterface):
     def _get_connection(self):
         conn = sqlite3.connect(self._db_path, timeout=5.0)
         conn.row_factory = sqlite3.Row
+        conn.execute("PRAGMA journal_mode=WAL;")
         return conn
 
     def _init_db(self):
         with self._get_connection() as conn:
-            conn.execute("PRAGMA journal_mode=WAL;")
             conn.execute("""
                 CREATE TABLE IF NOT EXISTS face_templates (
                     user_id TEXT PRIMARY KEY,
@@ -251,7 +240,6 @@ class MongoFaceRepository(FaceStorageInterface):
         self._collection = collection
         self._attendance_collection = attendance_collection
         self._indexes_ensured = False
-        self._att_indexes_ensured = False
         self._local_vault = LocalEncryptedFaceRepository()
 
     def _get_collection(self) -> Collection:
@@ -557,13 +545,11 @@ class MongoFaceRepository(FaceStorageInterface):
 
         try:
             coll = self._get_attendance_collection()
-            # Ensure index on (user_id, date) once per repository instance
-            if not self._att_indexes_ensured:
-                try:
-                    coll.create_index([("user_id", 1), ("date_str", 1)], name="idx_user_date")
-                    self._att_indexes_ensured = True
-                except Exception:
-                    pass
+            # Ensure index on (user_id, date) for quick duplicate checking
+            try:
+                coll.create_index([("user_id", 1), ("date_str", 1)], name="idx_user_date")
+            except Exception:
+                pass
 
             record = {
                 "user_id": str_user_id,

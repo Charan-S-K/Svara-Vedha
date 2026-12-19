@@ -10,8 +10,8 @@ Handles:
 import json
 import logging
 from django.http import JsonResponse
-from django.shortcuts import render
-from django.views.decorators.http import require_POST
+from django.shortcuts import render, redirect
+from django.views.decorators.http import require_http_methods, require_POST
 from django.views.decorators.csrf import ensure_csrf_cookie
 
 from .services.voice_models import analyze_voice_recording, AudioProcessingError

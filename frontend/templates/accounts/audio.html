@@ -973,14 +973,8 @@
       let scriptProcessor = null;
       let pcmBuffers = [];
       let synthUtterance = null;
-      let currentAudioObjectUrl = null;
-
-      function revokeCurrentAudioUrl() {
-        if (currentAudioObjectUrl) {
-          URL.revokeObjectURL(currentAudioObjectUrl);
-          currentAudioObjectUrl = null;
-        }
-      }
+      let toneOscillators = [];
+      let toneGain = null;
 
       function init() {
         updateScrubberUI(0, state.targetDuration);
@@ -1132,9 +1126,7 @@
         state.recordedDuration = 10.0;
 
         // Load into HTML5 audio player
-        revokeCurrentAudioUrl();
         const audioUrl = URL.createObjectURL(wavBlob);
-        currentAudioObjectUrl = audioUrl;
         audioPlayer.src = audioUrl;
         audioPlayer.load();
 
@@ -1367,9 +1359,7 @@
         state.audioFile = file;
         state.recordedBlob = null;
 
-        revokeCurrentAudioUrl();
         const fileUrl = URL.createObjectURL(file);
-        currentAudioObjectUrl = fileUrl;
         audioPlayer.src = fileUrl;
         audioPlayer.load();
 
@@ -1443,7 +1433,6 @@
         // Re-record
         rerecordBtn.addEventListener('click', () => {
           pauseAudio();
-          revokeCurrentAudioUrl();
           audioPlayer.removeAttribute('src');
           state.recordedBlob = null;
           state.audioFile = null;
@@ -1505,12 +1494,11 @@
         }));
 
         function draw() {
-          const now = Date.now();
           ctx.clearRect(0, 0, w, h);
           particles.forEach(p => {
             p.x += p.dx;
             p.y += p.dy;
-            p.alpha += Math.sin(now * p.speed) * 0.004;
+            p.alpha += Math.sin(Date.now() * p.speed) * 0.004;
             p.alpha = Math.max(0.12, Math.min(0.65, p.alpha));
 
             if (p.x < 0) p.x = w;

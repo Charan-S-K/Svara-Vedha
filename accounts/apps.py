@@ -1,4 +1,3 @@
-import os
 import sys
 import threading
 from django.apps import AppConfig
@@ -9,16 +8,10 @@ class AccountConfig(AppConfig):
     name = "accounts"
 
     def ready(self):
-        # Do not run warmup during migrations, management commands, or the outer runserver reloader
+        # Do not run warmup during migrations or management commands
         cmd_args = sys.argv[1:] if len(sys.argv) > 1 else []
-        skip_cmds = {
-            "migrate", "makemigrations", "collectstatic", "check", "test",
-            "showmigrations", "sync_users_to_mongo", "refresh_leetcode_stats",
-            "shell", "dbshell", "createsuperuser", "dumpdata", "loaddata",
-        }
+        skip_cmds = {"migrate", "makemigrations", "collectstatic", "check", "test", "showmigrations"}
         if any(cmd in skip_cmds for cmd in cmd_args):
-            return
-        if "runserver" in cmd_args and "--noreload" not in cmd_args and os.environ.get("RUN_MAIN") != "true":
             return
 
         def _warmup_worker():

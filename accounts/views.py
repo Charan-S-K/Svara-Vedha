@@ -7,10 +7,12 @@ from django.http import JsonResponse
 from django.contrib.auth import logout as auth_logout
 from django.views.decorators.http import require_POST
 from django.db.models import Q
+from django.conf import settings
 from django.utils import timezone
 import json
 import logging
 import time
+import numpy as np
 
 logger = logging.getLogger(__name__)
 
@@ -331,8 +333,7 @@ def create_reset_password(request):
 
     email = request.session.get("forgot_email")
 
-    user = User.objects.filter(username=email).first()
-    if user is None:
+    if not User.objects.filter(username=email).exists():
 
         messages.error(
             request,
@@ -372,6 +373,8 @@ def create_reset_password(request):
             )
 
             return redirect("/create-reset-password/")
+
+        user = User.objects.get(username=email)
 
         user.set_password(new)
         user.save()
@@ -568,95 +571,88 @@ def face_login_api(request):
     storage = get_face_storage()
     t_db_start = time.perf_counter()
 
-    try:
-        # Case 1: 1:1 Face Verification (identifier provided)
-        if identifier:
-            user = User.objects.filter(Q(email__iexact=identifier) | Q(username__iexact=identifier)).first()
-            if not user:
-                return JsonResponse({"success": False, "error": "No account found matching this identifier.", "code": "user_not_found"}, status=404)
+    # Case 1: 1:1 Face Verification (identifier provided)
+    if identifier:
+        user = User.objects.filter(Q(email__iexact=identifier) | Q(username__iexact=identifier)).first()
+        if not user:
+            return JsonResponse({"success": False, "error": "No account found matching this identifier.", "code": "user_not_found"}, status=404)
 
-            template_record = storage.get_face_template(user.id)
-            t_db_end = time.perf_counter()
+        template_record = storage.get_face_template(user.id)
+        t_db_end = time.perf_counter()
 
-            if template_record is None or "embedding" not in template_record:
-                return JsonResponse({
-                    "success": False,
-                    "error": "No registered face template found for this account. Please enroll your face first.",
-                    "code": "template_not_found",
-                }, status=404)
+        if template_record is None or "embedding" not in template_record:
+            return JsonResponse({
+                "success": False,
+                "error": "No registered face template found for this account. Please enroll your face first.",
+                "code": "template_not_found",
+            }, status=404)
 
-            # Check if template is active
-            is_active = template_record.get("enrollment", {}).get("is_active", True)
-            if not is_active:
-                return JsonResponse({
-                    "success": False,
-                    "error": "Face template is inactive or archived. Please contact an administrator or re-enroll.",
-                    "code": "template_inactive",
-                }, status=403)
+        # Check if template is active
+        is_active = template_record.get("enrollment", {}).get("is_active", True)
+        if not is_active:
+            return JsonResponse({
+                "success": False,
+                "error": "Face template is inactive or archived. Please contact an administrator or re-enroll.",
+                "code": "template_inactive",
+            }, status=403)
 
-            t_sim_start = time.perf_counter()
-            stored_embedding = template_record["embedding"]
-            sim_result = compare_face_embeddings(probe_embedding, stored_embedding)
-            t_sim_end = time.perf_counter()
+        t_sim_start = time.perf_counter()
+        stored_embedding = template_record["embedding"]
+        sim_result = compare_face_embeddings(probe_embedding, stored_embedding)
+        t_sim_end = time.perf_counter()
 
-            if not sim_result["is_match"]:
-                request.session["face_login_failed_attempts"] = failed_attempts + 1
-                logger.warning("[FACE LOGIN FAILED] Score %.4f < threshold %.4f for user=%s", sim_result["similarity"], sim_result["threshold"], user.username)
-                return JsonResponse({
-                    "success": False,
-                    "error": f"Face verification failed. Similarity score ({sim_result['similarity']:.2f}) is below security threshold ({sim_result['threshold']:.2f}).",
-                    "code": "face_mismatch",
-                    "similarity": sim_result["similarity"],
-                    "threshold": sim_result["threshold"],
-                }, status=401)
+        if not sim_result["is_match"]:
+            request.session["face_login_failed_attempts"] = failed_attempts + 1
+            logger.warning("[FACE LOGIN FAILED] Score %.4f < threshold %.4f for user=%s", sim_result["similarity"], sim_result["threshold"], user.username)
+            return JsonResponse({
+                "success": False,
+                "error": f"Face verification failed. Similarity score ({sim_result['similarity']:.2f}) is below security threshold ({sim_result['threshold']:.2f}).",
+                "code": "face_mismatch",
+                "similarity": sim_result["similarity"],
+                "threshold": sim_result["threshold"],
+            }, status=401)
 
-        # Case 2: 1:N Face Identification (no identifier provided, face-only lookup)
-        else:
-            active_templates = storage.get_all_active_templates()
-            t_db_end = time.perf_counter()
+    # Case 2: 1:N Face Identification (no identifier provided, face-only lookup)
+    else:
+        active_templates = storage.get_all_active_templates()
+        t_db_end = time.perf_counter()
 
-            if not active_templates:
-                return JsonResponse({
-                    "success": False,
-                    "error": "No registered face templates exist in the system. Please enroll your face first or enter your account email.",
-                    "code": "no_templates_enrolled",
-                }, status=404)
+        if not active_templates:
+            return JsonResponse({
+                "success": False,
+                "error": "No registered face templates exist in the system. Please enroll your face first or enter your account email.",
+                "code": "no_templates_enrolled",
+            }, status=404)
 
-            t_sim_start = time.perf_counter()
-            id_result = identify_face_candidate(probe_embedding, active_templates)
-            t_sim_end = time.perf_counter()
+        t_sim_start = time.perf_counter()
+        id_result = identify_face_candidate(probe_embedding, active_templates)
+        t_sim_end = time.perf_counter()
 
-            if not id_result["matched"]:
-                request.session["face_login_failed_attempts"] = failed_attempts + 1
-                logger.warning("[FACE LOGIN 1:N FAILED] Best score %.4f < threshold %.4f", id_result.get("similarity", 0), id_result.get("threshold", 0.50))
-                return JsonResponse({
-                    "success": False,
-                    "error": f"Face not recognized. Similarity score ({id_result['similarity']:.2f}) did not meet security threshold ({id_result['threshold']:.2f}).",
-                    "code": "face_mismatch",
-                    "similarity": id_result["similarity"],
-                    "threshold": id_result["threshold"],
-                }, status=401)
-
-            matched_user_id = id_result["user_id"]
-            user = User.objects.filter(id=matched_user_id, is_active=True).first()
-            if not user:
-                return JsonResponse({
-                    "success": False,
-                    "error": "Matched user account is inactive or not found.",
-                    "code": "account_inactive",
-                }, status=403)
-
-            sim_result = {
+        if not id_result["matched"]:
+            request.session["face_login_failed_attempts"] = failed_attempts + 1
+            logger.warning("[FACE LOGIN 1:N FAILED] Best score %.4f < threshold %.4f", id_result.get("similarity", 0), id_result.get("threshold", 0.50))
+            return JsonResponse({
+                "success": False,
+                "error": f"Face not recognized. Similarity score ({id_result['similarity']:.2f}) did not meet security threshold ({id_result['threshold']:.2f}).",
+                "code": "face_mismatch",
                 "similarity": id_result["similarity"],
                 "threshold": id_result["threshold"],
-                "is_match": True,
-            }
-    except StorageNotConfiguredError:
-        return JsonResponse({
-            "success": False,
-            "error": "Biometric template storage is not configured.",
-            "code": "storage_not_configured",
-        }, status=503)
+            }, status=401)
+
+        matched_user_id = id_result["user_id"]
+        user = User.objects.filter(id=matched_user_id, is_active=True).first()
+        if not user:
+            return JsonResponse({
+                "success": False,
+                "error": "Matched user account is inactive or not found.",
+                "code": "account_inactive",
+            }, status=403)
+
+        sim_result = {
+            "similarity": id_result["similarity"],
+            "threshold": id_result["threshold"],
+            "is_match": True,
+        }
 
     # Successful authentication
     t_auth_start = time.perf_counter()
@@ -828,8 +824,8 @@ def face_attendance_api(request):
                     accuracy_meters=geo_result["accuracy_meters"],
                     similarity=sim_result["similarity"],
                 )
-            except Exception as mongo_att_err:
-                logger.warning("Non-blocking MongoDB attendance write failed for user_id=%s: %s", user.id, mongo_att_err)
+            except Exception:
+                pass
 
         return JsonResponse({
             "success": True,
