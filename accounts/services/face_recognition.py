@@ -84,6 +84,15 @@ class FaceRecognitionService:
 
     def _resolve_model_root(self) -> str:
         """Resolve the InsightFace model directory from settings or defaults."""
+        # If private HF provisioning is configured and buffalo_l files are missing, provision first.
+        try:
+            from .model_provisioning import ensure_models_available, get_hf_config
+            repo_id, _, _ = get_hf_config()
+            if repo_id:
+                ensure_models_available(groups=["insightface"], raise_on_missing_repo=False)
+        except Exception as prov_err:
+            logger.warning("InsightFace model provisioning check failed: %s", prov_err)
+
         configured_root = getattr(settings, "INSIGHTFACE_ROOT", None) or os.getenv("INSIGHTFACE_ROOT")
         if configured_root and os.path.exists(configured_root):
             return os.path.abspath(configured_root)

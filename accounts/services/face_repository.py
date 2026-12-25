@@ -91,14 +91,21 @@ class LocalEncryptedFaceRepository(FaceStorageInterface):
     """
     def __init__(self, db_path: Optional[str] = None):
         if db_path is None:
-            base_dir = getattr(settings, "BASE_DIR", None)
-            if base_dir:
-                models_dir = os.path.join(str(base_dir), "models")
-                os.makedirs(models_dir, exist_ok=True)
-                db_path = os.path.join(models_dir, "biometrics_vault.db")
+            configured_path = os.getenv("BIOMETRIC_DB_PATH") or getattr(settings, "BIOMETRIC_DB_PATH", None)
+            if configured_path and str(configured_path).strip():
+                db_path = str(configured_path).strip()
             else:
-                db_path = "biometrics_vault.db"
+                base_dir = getattr(settings, "BASE_DIR", None)
+                if base_dir:
+                    models_dir = os.path.join(str(base_dir), "models")
+                    os.makedirs(models_dir, exist_ok=True)
+                    db_path = os.path.join(models_dir, "biometrics_vault.db")
+                else:
+                    db_path = "biometrics_vault.db"
         self._db_path = os.path.abspath(db_path)
+        parent_dir = os.path.dirname(self._db_path)
+        if parent_dir:
+            os.makedirs(parent_dir, exist_ok=True)
         self._init_db()
 
     def _get_connection(self):

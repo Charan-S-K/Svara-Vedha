@@ -2,11 +2,19 @@
 URL configuration for SVARAABHAVA / VoiceStressAI project.
 """
 from django.contrib import admin
+from django.http import JsonResponse
 from django.urls import path, include
 from django.shortcuts import redirect
 from home import voice_views
 
+
+def healthz(request):
+    """Lightweight liveness check for Render (no DB writes, no model inference)."""
+    return JsonResponse({"status": "ok"})
+
+
 urlpatterns = [
+    path("healthz/", healthz, name="healthz"),
     path("admin/", admin.site.urls),
     path("accounts/", include("allauth.urls")),
 

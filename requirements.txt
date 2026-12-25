@@ -1,0 +1,74 @@
+# ==============================================================================
+# SVARA-VEDHA — Complete Production Dependencies (Linux CPU / Python 3.12)
+# Tested against local .venv (Python 3.12.10).
+# For Docker / Linux CPU deployment, install torch & torchaudio from the
+# PyTorch CPU index first to avoid multi-GB CUDA wheels:
+#   pip install torch==2.15.0 torchaudio==2.11.1 --index-url https://download.pytorch.org/whl/cpu
+#   pip install -r requirements.txt
+# ==============================================================================
+
+# Core Web Framework & Production Server
+Django==6.1.1
+asgiref==3.12.1
+sqlparse==0.6.0
+gunicorn>=23.0.0
+whitenoise>=6.8.0
+python-dotenv==1.2.3
+
+# Authentication, OAuth & Security
+django-allauth==65.19.7
+oauthlib==4.0.0
+PyJWT==2.15.1
+cryptography==50.0.2
+cffi==2.1.1
+pycparser==3.0
+certifi==2026.7.22
+charset-normalizer==3.5.2
+idna==3.20
+requests==2.34.2
+urllib3==2.8.0
+
+# Databases (PostgreSQL & MongoDB Atlas)
+psycopg==3.3.6
+psycopg-binary==3.3.6
+pymongo==4.20.0
+dnspython==2.9.2
+
+# QR Code Generation (Mentor/Mentee module)
+segno==1.6.6
+
+# Core Scientific & Imaging (headless OpenCV only for Linux)
+numpy==2.5.4
+scipy==1.18.1
+scikit-learn==1.9.1
+scikit-image==0.26.0
+pillow==13.0.0
+opencv-python-headless==5.0.0.93
+
+# AI/ML Voice Models (Stress, Strain/Auralis, 7-Class Emotion)
+torch==2.15.0
+torchaudio==2.11.1
+transformers==5.23.0
+huggingface_hub==2.4.0
+safetensors==0.8.0
+tokenizers==0.23.3
+auralis-vfs==1.1.0
+speechbrain==1.1.2
+HyperPyYAML==1.2.3
+ruamel.yaml==0.18.17
+PyYAML==6.0.3
+sentencepiece==0.2.3
+
+# Audio Decoding & Preprocessing
+soundfile==0.14.0
+av==19.0.2
+librosa==1.0.1
+soxr==1.1.0
+pydub==0.25.1
+numba==0.68.1
+llvmlite==0.50.0
+
+# Face Recognition (InsightFace ArcFace + ONNX Runtime CPU)
+insightface==2.1
+onnx==1.23.2
+onnxruntime==1.31.1

@@ -1,0 +1,152 @@
+# ==============================================================================
+# SVARA-VEDHA — Render Blueprint (Docker Web Service)
+#
+# NOTE: All 4 AI/ML models together peak at ~3.13 GB RSS locally (measured).
+# Render Free (512 MB), Starter (512 MB), and Standard (2 GB) are insufficient
+# for all 4 models simultaneously. Plan `pro` (4 GB RAM / 2 CPU) is the minimum
+# practical tier that preserves every existing feature and model unchanged.
+# Persistent disk (/var/data, 5 GB) preserves both the encrypted SQLite
+# biometric vault and downloaded Hugging Face model files across deploys.
+# ==============================================================================
+services:
+  - type: web
+    name: svara-vedha
+    runtime: docker
+    plan: pro
+    region: singapore
+    branch: main
+    dockerfilePath: ./Dockerfile
+    healthCheckPath: /healthz/
+    autoDeploy: true
+    disk:
+      name: svara-vedha-data
+      mountPath: /var/data
+      sizeGB: 5
+    envVars:
+      # Django Core Security
+      - key: SECRET_KEY
+        generateValue: true
+      - key: DEBUG
+        value: "False"
+      - key: ALLOWED_HOSTS
+        sync: false
+      - key: CSRF_TRUSTED_ORIGINS
+        sync: false
+      - key: DJANGO_LOG_LEVEL
+        value: "INFO"
+
+      # Gunicorn Tuning (keep workers=1 so ML models are loaded only once per container)
+      - key: GUNICORN_WORKERS
+        value: "1"
+      - key: GUNICORN_THREADS
+        value: "4"
+      - key: GUNICORN_TIMEOUT
+        value: "180"
+      - key: RUN_MIGRATIONS
+        value: "true"
+      - key: ENABLE_FACE_WARMUP
+        value: "true"
+
+      # Persistent Paths (inside mounted /var/data disk)
+      - key: MODEL_DIR
+        value: /var/data/models
+      - key: VOICE_MODELS_DIR
+        value: /var/data/models/voice
+      - key: INSIGHTFACE_ROOT
+        value: /var/data/models/.insightface
+      - key: BIOMETRIC_DB_PATH
+        value: /var/data/biometrics_vault.db
+      - key: HF_HOME
+        value: /var/data/.cache/huggingface
+
+      # Private Hugging Face Model Provisioning
+      - key: HF_MODEL_REPO
+        sync: false
+      - key: HF_MODEL_REVISION
+        sync: false
+      - key: HF_TOKEN
+        sync: false
+      - key: PROVISION_MODELS_ON_STARTUP
+        value: "true"
+      - key: VERIFY_MODEL_CHECKSUMS
+        value: "false"
+
+      # PostgreSQL (set DATABASE_URL from Render Postgres or external Postgres)
+      - key: DATABASE_URL
+        sync: false
+      - key: DB_SSLMODE
+        value: "require"
+      - key: DB_CONN_MAX_AGE
+        value: "60"
+
+      # Primary MongoDB Atlas
+      - key: MONGODB_URI
+        sync: false
+      - key: MONGODB_DATABASE
+        value: svaraabhava_biometrics
+      - key: MONGODB_COLLECTION
+        value: face_templates
+      - key: MONGODB_ATTENDANCE_COLLECTION
+        value: attendance_records
+      - key: MONGODB_USER_DATABASE
+        value: user
+      - key: MONGODB_USER_COLLECTION
+        value: users
+      - key: TIME_DATABASE
+        value: time_table
+      - key: TIME_COLLECTION
+        value: table
+
+      # DHYAN Mentor/Mentee Data Source
+      - key: DHYAN
+        sync: false
+      - key: MENTOR_DATABASE
+        value: mentor
+      - key: MENTEES_COLLECTION
+        value: mentees
+      - key: LEETCODE_STATS_COLLECTION
+        value: leetcode_stats
+      - key: ATTENDANCE_SHORTAGE_THRESHOLD
+        value: "75.0"
+      - key: LEETCODE_CACHE_TTL_HOURS
+        value: "12"
+      - key: MENTEE_REGISTRATION_URL
+        sync: false
+
+      # Biometric Security & Geofence
+      - key: BIOMETRIC_ENCRYPTION_KEY
+        sync: false
+      - key: FACE_SIMILARITY_THRESHOLD
+        value: "0.50"
+      - key: FACE_DEV_MODE
+        value: "false"
+      - key: COLLEGE_GEOFENCE_LATITUDE
+        value: "17.385044"
+      - key: COLLEGE_GEOFENCE_LONGITUDE
+        value: "78.486671"
+      - key: COLLEGE_GEOFENCE_RADIUS_METERS
+        value: "500.0"
+      - key: MAX_ALLOWED_GPS_ACCURACY_METERS
+        value: "100.0"
+
+      # Gmail SMTP (OTP Delivery — requires paid Render instance for outbound port 587/465)
+      - key: EMAIL_HOST
+        value: smtp.gmail.com
+      - key: EMAIL_PORT
+        value: "587"
+      - key: EMAIL_USE_TLS
+        value: "true"
+      - key: EMAIL_USE_SSL
+        value: "false"
+      - key: EMAIL_TIMEOUT
+        value: "15"
+      - key: EMAIL_HOST_USER
+        sync: false
+      - key: EMAIL_HOST_PASSWORD
+        sync: false
+
+      # Google OAuth (django-allauth)
+      - key: GOOGLE_CLIENT_ID
+        sync: false
+      - key: GOOGLE_CLIENT_SECRET
+        sync: false

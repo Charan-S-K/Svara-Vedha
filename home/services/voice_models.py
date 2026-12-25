@@ -23,10 +23,40 @@ from django.conf import settings
 
 logger = logging.getLogger(__name__)
 
-# Base directory for local model checkpoints
-MODELS_DIR = Path(getattr(settings, "BASE_DIR", Path.cwd())) / "models" / "voice"
+# Base directory for local model checkpoints (configurable via VOICE_MODELS_DIR / MODEL_DIR)
+MODELS_DIR = Path(
+    os.getenv("VOICE_MODELS_DIR")
+    or getattr(settings, "VOICE_MODELS_DIR", None)
+    or (Path(getattr(settings, "BASE_DIR", Path.cwd())) / "models" / "voice")
+)
 STRESS_MODEL_PATH = MODELS_DIR / "stress" / "model.pt"
 EMOTION_MODEL_DIR = MODELS_DIR / "emotion"
+WAV2VEC2_BASE_LOCAL_DIR = MODELS_DIR / "wav2vec2-base"
+
+
+def _resolve_wav2vec2_base_path(default_repo: str = "facebook/wav2vec2-base") -> str:
+    """Resolve wav2vec2-base strictly from local disk when provisioned."""
+    configured = (
+        os.getenv("WAV2VEC2_BASE_PATH")
+        or getattr(settings, "WAV2VEC2_BASE_PATH", None)
+        or ""
+    ).strip()
+    if configured and configured != "facebook/wav2vec2-base" and Path(configured).exists():
+        return str(Path(configured).resolve())
+    if (WAV2VEC2_BASE_LOCAL_DIR / "pytorch_model.bin").exists() and (WAV2VEC2_BASE_LOCAL_DIR / "config.json").exists():
+        return str(WAV2VEC2_BASE_LOCAL_DIR.resolve())
+    return configured or default_repo
+
+
+def _maybe_provision_voice_models(groups: List[str]) -> None:
+    """Download missing voice models only when HF_MODEL_REPO is configured."""
+    try:
+        from accounts.services.model_provisioning import ensure_models_available, get_hf_config
+        repo_id, _, _ = get_hf_config()
+        if repo_id:
+            ensure_models_available(groups=groups, raise_on_missing_repo=False)
+    except Exception as prov_err:
+        logger.warning("Voice model provisioning check failed for %s: %s", groups, prov_err)
 
 
 # ==============================================================================
@@ -220,13 +250,17 @@ class VoiceStressService:
         return cls._instance
 
     def _load_model(self) -> None:
+        if not STRESS_MODEL_PATH.exists() or not (WAV2VEC2_BASE_LOCAL_DIR / "pytorch_model.bin").exists():
+            _maybe_provision_voice_models(["stress", "wav2vec2_base"])
+
         if not STRESS_MODEL_PATH.exists():
             logger.error("Stress model checkpoint not found at: %s", STRESS_MODEL_PATH)
             return
 
         try:
-            logger.info("Loading Voice Stress model checkpoint from %s...", STRESS_MODEL_PATH)
-            model = HybridWav2Vec2LSTMStressModel()
+            wav2vec_path = _resolve_wav2vec2_base_path()
+            logger.info("Loading Voice Stress model checkpoint from %s (base=%s)...", STRESS_MODEL_PATH, wav2vec_path)
+            model = HybridWav2Vec2LSTMStressModel(wav2vec_path=wav2vec_path)
             checkpoint = torch.load(str(STRESS_MODEL_PATH), map_location=self.device)
             state_dict = checkpoint["model_state"] if "model_state" in checkpoint else checkpoint
             model.load_state_dict(state_dict, strict=True)
@@ -462,6 +496,9 @@ class VoiceEmotionService:
     def _load_model(self) -> None:
         bin_path = EMOTION_MODEL_DIR / "pytorch_model.bin"
         cfg_path = EMOTION_MODEL_DIR / "config.json"
+
+        if not bin_path.exists() or not cfg_path.exists():
+            _maybe_provision_voice_models(["emotion"])
 
         if not bin_path.exists() or not cfg_path.exists():
             logger.error("Emotion model checkpoint or config not found in: %s", EMOTION_MODEL_DIR)

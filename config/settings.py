@@ -10,10 +10,14 @@ For the full list of settings and their values, see
 https://docs.djangoproject.com/en/6.1/ref/settings/
 """
 
+import importlib.util
 from pathlib import Path
 import os
 import sys
+from urllib.parse import parse_qs, unquote, urlparse
 from dotenv import load_dotenv
+
+_HAS_WHITENOISE = importlib.util.find_spec("whitenoise") is not None
 
 # Build paths inside the project like this: BASE_DIR / 'subdir'.
 BASE_DIR = Path(__file__).resolve().parent.parent
@@ -27,12 +31,39 @@ load_dotenv()
 # See https://docs.djangoproject.com/en/6.1/howto/deployment/checklist/
 
 # SECURITY WARNING: keep the secret key used in production secret!
-SECRET_KEY = 'django-insecure-$-%!9o5=7m!5)3k%9q27jg#*!t($he^&$61%v!x&cabqnieh83'
+SECRET_KEY = os.getenv(
+    'SECRET_KEY',
+    'django-insecure-$-%!9o5=7m!5)3k%9q27jg#*!t($he^&$61%v!x&cabqnieh83',
+)
 
 # SECURITY WARNING: don't run with debug turned on in production!
-DEBUG = True
+DEBUG = os.getenv('DEBUG', 'True').lower() in ('true', '1', 'yes')
 
-ALLOWED_HOSTS = []
+ALLOWED_HOSTS = [
+    h.strip() for h in os.getenv('ALLOWED_HOSTS', '').split(',') if h.strip()
+]
+_RENDER_EXTERNAL_HOSTNAME = os.getenv('RENDER_EXTERNAL_HOSTNAME', '').strip()
+if _RENDER_EXTERNAL_HOSTNAME and _RENDER_EXTERNAL_HOSTNAME not in ALLOWED_HOSTS:
+    ALLOWED_HOSTS.append(_RENDER_EXTERNAL_HOSTNAME)
+
+CSRF_TRUSTED_ORIGINS = [
+    o.strip() for o in os.getenv('CSRF_TRUSTED_ORIGINS', '').split(',') if o.strip()
+]
+if _RENDER_EXTERNAL_HOSTNAME:
+    _render_origin = f"https://{_RENDER_EXTERNAL_HOSTNAME}"
+    if _render_origin not in CSRF_TRUSTED_ORIGINS:
+        CSRF_TRUSTED_ORIGINS.append(_render_origin)
+
+# Proxy / HTTPS handling for Render
+if not DEBUG:
+    SECURE_PROXY_SSL_HEADER = ('HTTP_X_FORWARDED_PROTO', 'https')
+    USE_X_FORWARDED_HOST = True
+    SESSION_COOKIE_SECURE = os.getenv('SESSION_COOKIE_SECURE', 'true').lower() in ('true', '1', 'yes')
+    CSRF_COOKIE_SECURE = os.getenv('CSRF_COOKIE_SECURE', 'true').lower() in ('true', '1', 'yes')
+    SECURE_SSL_REDIRECT = os.getenv('SECURE_SSL_REDIRECT', 'false').lower() in ('true', '1', 'yes')
+    ACCOUNT_DEFAULT_HTTP_PROTOCOL = os.getenv('ACCOUNT_DEFAULT_HTTP_PROTOCOL', 'https')
+else:
+    ACCOUNT_DEFAULT_HTTP_PROTOCOL = os.getenv('ACCOUNT_DEFAULT_HTTP_PROTOCOL', 'http')
 
 
 # Application definition
@@ -68,6 +99,8 @@ MIDDLEWARE = [
     'django.contrib.messages.middleware.MessageMiddleware',
     'django.middleware.clickjacking.XFrameOptionsMiddleware',
 ]
+if _HAS_WHITENOISE or not DEBUG:
+    MIDDLEWARE.insert(1, 'whitenoise.middleware.WhiteNoiseMiddleware')
 
 ROOT_URLCONF = 'config.urls'
 
@@ -92,6 +125,28 @@ WSGI_APPLICATION = 'config.wsgi.application'
 # Database
 # https://docs.djangoproject.com/en/6.1/ref/settings/#databases
 
+def _parse_database_url(database_url: str) -> dict:
+    parsed = urlparse(database_url)
+    query = parse_qs(parsed.query)
+    cfg = {
+        "ENGINE": "django.db.backends.postgresql",
+        "NAME": unquote((parsed.path or "").lstrip("/")),
+        "USER": unquote(parsed.username or ""),
+        "PASSWORD": unquote(parsed.password or ""),
+        "HOST": parsed.hostname or "",
+        "PORT": str(parsed.port) if parsed.port else "5432",
+        "CONN_MAX_AGE": int(os.getenv("DB_CONN_MAX_AGE", "60")),
+        "CONN_HEALTH_CHECKS": True,
+    }
+    options = {}
+    sslmode = os.getenv("DB_SSLMODE") or (query.get("sslmode", [None])[0])
+    if sslmode:
+        options["sslmode"] = sslmode
+    if options:
+        cfg["OPTIONS"] = options
+    return cfg
+
+
 if 'test' in sys.argv:
     DATABASES = {
         'default': {
@@ -99,15 +154,25 @@ if 'test' in sys.argv:
             'NAME': ':memory:',
         }
     }
+elif os.getenv("DATABASE_URL", "").strip():
+    DATABASES = {
+        'default': _parse_database_url(os.getenv("DATABASE_URL", "").strip())
+    }
 else:
+    _pg_options = {}
+    if os.getenv("DB_SSLMODE", "").strip():
+        _pg_options["sslmode"] = os.getenv("DB_SSLMODE", "").strip()
     DATABASES = {
         'default': {
-           "ENGINE": "django.db.backends.postgresql",
+            "ENGINE": "django.db.backends.postgresql",
             "NAME": os.getenv("DB_NAME"),
             "USER": os.getenv("DB_USER"),
             "PASSWORD": os.getenv("DB_PASSWORD"),
             "HOST": os.getenv("DB_HOST"),
             "PORT": os.getenv("DB_PORT"),
+            "CONN_MAX_AGE": int(os.getenv("DB_CONN_MAX_AGE", "60")),
+            "CONN_HEALTH_CHECKS": True,
+            **({"OPTIONS": _pg_options} if _pg_options else {}),
         }
     }
 
@@ -147,9 +212,19 @@ USE_TZ = True
 # https://docs.djangoproject.com/en/6.1/howto/static-files/
 
 STATIC_URL = '/static/'
+STATIC_ROOT = BASE_DIR / "staticfiles"
 STATICFILES_DIRS = [
     BASE_DIR / "frontend" / "static",
 ]
+if not DEBUG:
+    STORAGES = {
+        "default": {
+            "BACKEND": "django.core.files.storage.FileSystemStorage",
+        },
+        "staticfiles": {
+            "BACKEND": "whitenoise.storage.CompressedStaticFilesStorage",
+        },
+    }
 
 
 # Email
@@ -159,11 +234,13 @@ MAILERS = {
     "default": {
         "BACKEND": "django.core.mail.backends.smtp.EmailBackend",
         "OPTIONS": {
-            "host": "smtp.gmail.com",
-            "port": 587,
+            "host": os.getenv("EMAIL_HOST", "smtp.gmail.com"),
+            "port": int(os.getenv("EMAIL_PORT", "587")),
             "username": os.getenv("EMAIL_HOST_USER"),
             "password": os.getenv("EMAIL_HOST_PASSWORD"),
-            "use_tls": True,
+            "use_tls": os.getenv("EMAIL_USE_TLS", "true").lower() in ("true", "1", "yes"),
+            "use_ssl": os.getenv("EMAIL_USE_SSL", "false").lower() in ("true", "1", "yes"),
+            "timeout": int(os.getenv("EMAIL_TIMEOUT", "15")),
         },
     },
 }
@@ -194,12 +271,23 @@ SOCIALACCOUNT_PROVIDERS = {
 LOGIN_REDIRECT_URL = "/dashboard/"
 
 # ==============================================================================
-# SVARAABHAVA — Biometric Face Recognition & Verification Settings
+# SVARAABHAVA — Model Provisioning & Biometric Face Recognition Settings
 # ==============================================================================
+MODEL_DIR = os.getenv("MODEL_DIR", str(BASE_DIR / "models"))
+VOICE_MODELS_DIR = os.getenv("VOICE_MODELS_DIR", str(Path(MODEL_DIR) / "voice"))
+WAV2VEC2_BASE_PATH = os.getenv("WAV2VEC2_BASE_PATH", "facebook/wav2vec2-base")
+HF_MODEL_REPO = os.getenv("HF_MODEL_REPO", "")
+HF_MODEL_REVISION = os.getenv("HF_MODEL_REVISION", "")
+HF_TOKEN = os.getenv("HF_TOKEN", "")
+ENABLE_FACE_WARMUP = os.getenv("ENABLE_FACE_WARMUP", "true").lower() in ("true", "1", "yes")
+
 INSIGHTFACE_MODEL_NAME = os.getenv("INSIGHTFACE_MODEL_NAME", "buffalo_l")
-INSIGHTFACE_ROOT = os.getenv("INSIGHTFACE_ROOT", str(BASE_DIR / "models" / ".insightface"))
+INSIGHTFACE_ROOT = os.getenv("INSIGHTFACE_ROOT", str(Path(MODEL_DIR) / ".insightface"))
 INSIGHTFACE_PROVIDERS = ["CPUExecutionProvider"]
 INSIGHTFACE_DET_SIZE = (640, 640)
+
+# Persistent Encrypted Local Biometric Vault Path
+BIOMETRIC_DB_PATH = os.getenv("BIOMETRIC_DB_PATH", str(Path(MODEL_DIR) / "biometrics_vault.db"))
 
 # ArcFace Cosine Similarity Threshold
 # NOTE: 0.50 is an initial development baseline. Production deployment requires
@@ -251,3 +339,24 @@ COLLEGE_GEOFENCE_LATITUDE = float(os.getenv("COLLEGE_GEOFENCE_LATITUDE", "17.385
 COLLEGE_GEOFENCE_LONGITUDE = float(os.getenv("COLLEGE_GEOFENCE_LONGITUDE", "78.486671"))
 COLLEGE_GEOFENCE_RADIUS_METERS = float(os.getenv("COLLEGE_GEOFENCE_RADIUS_METERS", "500.0"))
 MAX_ALLOWED_GPS_ACCURACY_METERS = float(os.getenv("MAX_ALLOWED_GPS_ACCURACY_METERS", "100.0"))
+
+# Console logging so Render log aggregation captures operational events safely
+LOGGING = {
+    "version": 1,
+    "disable_existing_loggers": False,
+    "formatters": {
+        "standard": {
+            "format": "[%(asctime)s] %(levelname)s %(name)s: %(message)s",
+        },
+    },
+    "handlers": {
+        "console": {
+            "class": "logging.StreamHandler",
+            "formatter": "standard",
+        },
+    },
+    "root": {
+        "handlers": ["console"],
+        "level": os.getenv("DJANGO_LOG_LEVEL", "INFO"),
+    },
+}
